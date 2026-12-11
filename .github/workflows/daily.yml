@@ -7,7 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
-concurrency: { group: surge-desk, cancel-in-progress: false }
+concurrency:
+  group: surge-desk
+  cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -15,9 +17,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
       - uses: actions/cache/restore@v4
-        with: { path: .cache, key: surge-${{ github.run_id }}, restore-keys: surge- }
+        with:
+          path: .cache
+          key: surge-${{ github.run_id }}
+          restore-keys: surge-
       - name: 수집·판정
         run: node pipeline/run.js --adapter live --out out/today
         env:
@@ -26,7 +32,12 @@ jobs:
           POLYGON_RATE_PER_MIN: '5'
       - uses: actions/cache/save@v4
         if: always()
-        with: { path: .cache, key: surge-${{ github.run_id }} }
+        with:
+          path: .cache
+          key: surge-${{ github.run_id }}
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: briefing, path: out/today, retention-days: 14 }
+        with:
+          name: briefing
+          path: out/today
+          retention-days: 14
