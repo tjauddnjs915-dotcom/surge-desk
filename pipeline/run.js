@@ -45,6 +45,7 @@ async function live() {
   const miss = ['POLYGON_API_KEY', 'SEC_USER_AGENT'].filter(k => !process.env[k]);
   if (miss.length) fetchError = `설정 누락: ${miss.join(', ')} (GitHub Settings → Secrets and variables → Actions → Repository secrets에 같은 이름으로 등록 필요)`;
   else if (/[^\x20-\x7e]/.test(process.env.SEC_USER_AGENT)) fetchError = 'SEC_USER_AGENT에 한글 등 비영문 문자가 있음 — 영문 이름과 이메일로 다시 등록 필요';
+  else { const ua = process.env.SEC_USER_AGENT.trim(); console.error(`[live] SEC_USER_AGENT 점검: 단어 ${ua.split(/\s+/).length}개, 이메일 ${/\S+@\S+\.\S+/.test(ua) ? '있음' : '없음 — SEC가 거부할 수 있음'}, 따옴표 ${/["']/.test(ua) ? '있음 — 빼고 다시 등록' : '없음'}`); }
   if (!fetchError) try { data = await L.collect({ end: expected, cfg, portfolio }); }
   catch (e) {
     if (e.code === 'DELAYED') { dataDay = cal.prevTradingDay(expected); try { data = await L.collect({ end: dataDay, cfg, portfolio }); } catch (e2) { fetchError = e2.message; } }

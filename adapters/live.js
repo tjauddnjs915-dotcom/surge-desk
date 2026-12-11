@@ -25,7 +25,7 @@ async function http(url, headers, label) {
     if (r.ok) return r.json();
     if (r.status === 429 || r.status >= 500) { await sleep(Math.max(gap, 3000) * (k + 1)); continue; }
     const body = await r.text().catch(() => '');
-    const err = new Error(`${label} HTTP ${r.status}${r.status === 401 || r.status === 403 ? ' (키 또는 요금제 권한 확인)' : ''} ${body.slice(0, 120)}`); err.status = r.status; throw err;
+    const err = new Error(`${label} HTTP ${r.status}${r.status === 401 || r.status === 403 ? (label === 'SEC EDGAR' ? ' (SEC_USER_AGENT 형식 또는 접속 차단 확인)' : ' (키 또는 요금제 권한 확인)') : ''} ${body.slice(0, 120)}`); err.status = r.status; throw err;
   }
   throw new Error(`${label} 재시도 5회 실패`);
 }
@@ -74,8 +74,13 @@ function sicSector(s) {
   if ((s >= 1000 && s < 1500) || (s >= 2400 && s < 2500) || (s >= 2600 && s < 2700) || (s >= 2800 && s < 2900) || (s >= 3000 && s < 3400)) return '소재';
   return '산업재';
 }
+let secDown = null; // SEC가 거부하면 이후 SEC 호출은 건너뛰고 가격 기반 판단만 진행
 async function cikMap() {
   const c = cget('sec-tickers.json', 30); if (c) return c;
+  const old = cget('sec-tickers.json');
+  try { return await cikMapFetch(); } catch (e) { secDown = e.message.slice(0, 160); log(`SEC 접근 실패 — 공시·업종 없이 진행: ${secDown}`); return old || {}; }
+}
+async function cikMapFetch() {
   const j = await sec(`${SECW}/files/company_tickers.json`); const m = {};
   for (const v of Object.values(j)) m[v.ticker.toUpperCase()] = v.cik_str;
   cput('sec-tickers.json', m); return m;
@@ -83,7 +88,7 @@ async function cikMap() {
 async function submissions(cik) { return sec(`${SEC}/submissions/CIK${String(cik).padStart(10, '0')}.json`); }
 async function sectors(U, ciks) {
   const c = cget('sectors.json') || {}; let n = 0;
-  for (const u of U) { const cik = u.cik || ciks[u.ticker]; if (!cik || c[u.ticker]) continue; try { const j = await submissions(cik); c[u.ticker] = { sic: j.sic, sector: sicSector(j.sic) }; } catch { c[u.ticker] = { sic: null, sector: '미분류' }; } if (++n % 200 === 0) { cput('sectors.json', c); log(`업종 분류 ${n}건`); } }
+  for (const u of U) { const cik = u.cik || ciks[u.ticker]; if (!cik || c[u.ticker]) continue; if (secDown) break; try { const j = await submissions(cik); c[u.ticker] = { sic: j.sic, sector: sicSector(j.sic) }; } catch (e) { if (e.status === 403 || e.status === 401) { secDown = e.message.slice(0, 160); log(`SEC 접근 실패 — 업종 분류 중단: ${secDown}`); break; } c[u.ticker] = { sic: null, sector: '미분류' }; } if (++n % 200 === 0) { cput('sectors.json', c); log(`업종 분류 ${n}건`); } }
   cput('sectors.json', c); return c;
 }
 // 4) 공시: acceptanceDateTime = 최초 공개 시각. 8-K 항목으로 재료 유형 분류
@@ -129,7 +134,7 @@ async function collect({ end, cfg, portfolio }) {
     // 상세 데이터(공시)는 후보·보유·관심 종목만: 거래량 1.5배 이상 또는 ±5% 이상
     const hot = must.has(u.ticker) || (last.d === end && (last.v >= 1.5 * avgV || Math.abs(ret) >= 0.05));
     const tk = { ticker: u.ticker, meta: { name: u.name, sector: sec_[u.ticker]?.sector || '미분류', exchange: u.exchange, type: 'CS', sharesOut: null }, bars: B, filings: [], quotes: {}, earnings: { dates: [], history: [], known: false }, dilution: null, sessions: {}, filingsOk: !hot ? true : undefined };
-    if (hot) { hotN++; const cik = u.cik || ciks[u.ticker]; try { tk.filings = cik ? filingsFrom(await submissions(cik), cik) : []; tk.filingsOk = !!cik; } catch (e) { tk.filingsOk = false; failN++; } }
+    if (hot) { hotN++; const cik = u.cik || ciks[u.ticker]; if (secDown) { tk.filingsOk = false; failN++; } else try { tk.filings = cik ? filingsFrom(await submissions(cik), cik) : []; tk.filingsOk = !!cik; } catch (e) { tk.filingsOk = false; failN++; if (e.status === 403 || e.status === 401) secDown = e.message.slice(0, 160); } }
     if (hot && process.env.POLYGON_NBBO === '1') { try { const q = (await poly(`/v2/last/nbbo/${u.ticker}`)).results; if (q?.P && q?.p) tk.quotes[end] = { spreadPct: Math.round((q.P - q.p) / ((q.P + q.p) / 2) * 1e4) / 100 }; } catch { } }
     tickers[u.ticker] = tk;
   }
@@ -137,6 +142,6 @@ async function collect({ end, cfg, portfolio }) {
   const from = days[0]; const sector = {};
   for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, from, end));
   const index = toIdx(await etfBars('SPY', from, end));
-  return { meta: { source: 'Massive(구 Polygon.io) 그룹 일봉 · SEC EDGAR', delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: 'SEC EDGAR (acceptanceDateTime)', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향).' }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
+  return { meta: { source: 'Massive(구 Polygon.io) 그룹 일봉 · SEC EDGAR', delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: 'SEC EDGAR (acceptanceDateTime)', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향).' + (secDown ? ' 오늘 SEC 공시 수집 실패 → 공시 기반 근거는 미확인(해당 종목 판단 보류).' : ''), secError: secDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
 }
 module.exports = { collect, DelayError, sicSector, CACHE };
