@@ -1,0 +1,39 @@
+{
+  "_note": "판정 임계값. 대시보드 설정 화면에서 수정 가능. windows.* 는 다음 수집 시 반영.",
+  "universe": {
+    "exchanges": ["XNYS", "XNAS", "XASE", "ARCX", "BATS"],
+    "securityTypes": ["CS"],
+    "exclude": ["ETF", "ETN", "ADR", "우선주", "워런트", "유닛", "권리", "OTC", "SPAC(합병 전)"],
+    "minPrice": 2.0,
+    "minAvgDollarVol20": 5000000
+  },
+  "windows": { "rvolLookback": 20, "rangeShort": 10, "rangeLong": 60, "resistanceLookback": 20, "pivotLookback": 250, "analogHorizon": [1, 3, 5] },
+  "detect": {
+    "rvolMin": 2.0,
+    "surgeRetMin": 0.08,
+    "earlyRetMax": 0.08,
+    "squeezeRangeRatioMax": 0.75,
+    "squeezeVolRatioMax": 0.85,
+    "breakoutDollarVolMult": 1.5,
+    "followWindowDays": 3,
+    "followRetMin": -0.03,
+    "useZscore": false
+  },
+  "liquidity": { "minDollarVol": 5000000, "maxSpreadPct": 0.6, "minRegularDollarVolAfterPremarket": 3000000 },
+  "entry": {
+    "maxExtensionPct": 6.0,
+    "entryZonePct": 3.0,
+    "invalidationBufferPct": 2.0,
+    "minRewardRisk": 2.0,
+    "earningsBlackoutDays": 3
+  },
+  "holding": {
+    "trimExtensionOverMA20Pct": 15.0,
+    "earningsWarnDays": 3,
+    "sellBreakRvol": 1.5
+  },
+  "decision": { "minPillarScoreForEntry": 3, "conflictHigh": 2, "conflictLow": -2, "maxMissingPillars": 1 },
+  "analog": { "minSamples": 20 },
+  "costs": { "commissionBps": 1, "slippageBpsLiquid": 5, "slippageBpsIlliquid": 25, "illiquidDollarVol": 20000000 },
+  "features": { "sectorRS": true, "squeeze": true, "holdQuality": true, "catalyst": true, "riskFilter": true, "chaseFilter": true, "zscore": false }
+}

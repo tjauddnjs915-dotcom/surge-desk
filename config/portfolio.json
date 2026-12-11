@@ -1,0 +1,10 @@
+{
+  "_note": "보유·관심 종목. 대시보드에서 수정 후 '설정 내보내기'로 이 파일을 갱신한다. (합성 데모 값)",
+  "holdings": [
+    { "ticker": "ARCX1", "shares": 120, "cost": 41.2, "stop": null, "added": "2026-10-02" },
+    { "ticker": "BOLT6", "shares": 60, "cost": 58.4, "stop": null, "added": "2026-09-15" },
+    { "ticker": "CEDR2", "shares": 200, "cost": 30.9, "stop": null, "added": "2026-08-20" },
+    { "ticker": "DUNE5", "shares": 150, "cost": 21.0, "stop": 20.5, "added": "2026-11-03" }
+  ],
+  "watchlist": ["VOLT7", "HALO2", "ZENO3", "ORCA5"]
+}

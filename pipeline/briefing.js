@@ -1,0 +1,92 @@
+// Muse용 일일 요약: 자바스크립트 없이 읽히는 정적 HTML (텍스트 + 표)
+'use strict';
+const D = require('../engine/decide');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const RISK_ORDER = ['거래정지', '희석', '추격 위험', '임박한 실적', '근거 충돌', '재료 신뢰도', '유지력', '손익비', '데이터 부족'];
+
+function strongest(e) {
+  const ks = ['price', 'fund', 'market', 'risk'].filter(k => e.pillars[k].s != null && e.pillars[k].s > 0).sort((a, b) => e.pillars[b].s - e.pillars[a].s);
+  if (!ks.length) return e.triggers[0] || '뚜렷한 우호 근거 없음';
+  return `${D.PLABEL[ks[0]]} +${e.pillars[ks[0]].s}: ${e.pillars[ks[0]].why.split(' · ')[0]}`;
+}
+function biggestRisk(e) {
+  if (e.conflict) return e.reason.replace(/^근거 충돌 — /, '근거 충돌: ');
+  if (e.excluded) return `제외: ${e.excluded}`;
+  if (e.held && e.verdict !== '보유') return e.reason;
+  const c = [...e.contra].sort((a, b) => RISK_ORDER.indexOf(a.k) - RISK_ORDER.indexOf(b.k))[0];
+  if (e.held && !c) return e.reason;
+  return c ? `${c.k}: ${c.t}` : '특이 위험 없음';
+}
+function nextCheck(e) {
+  const g = k => (e.next.find(x => x.k === k) || {}).t;
+  if (e.held) return e.verdict === '보유' ? `축소 전환: ${g('비중 축소 검토로 전환')}` : `매도 전환: ${g('매도 검토로 전환')} / 유지 조건: ${g('보유 유지')}`;
+  if (e.verdict === '진입 검토') return `진입 ${g('진입 검토 가격대')} · 무효화 ${g('판단 무효화')}`;
+  if (e.excluded) return '거래 재개·유동성 기준 충족 여부';
+  if (e.verdict === '판단 보류') return e.missing.length ? '누락 데이터 수집 후 재평가' : '충돌 근거(공시·희석) 수동 확인';
+  return g('진입 검토 가격대') ? `${g('진입 검토 가격대')} 재확인 시 재평가` : '포착 조건 충족 여부';
+}
+function source(r, meta) {
+  const c = (r.f.catalysts || [])[0];
+  return `${meta.source}${c ? ` · ${c.source} ${c.form} ${c.ts.slice(0, 16).replace('T', ' ')} ET` : ''}`;
+}
+function row(r, meta) {
+  const e = r.e;
+  return `<tr><td><b>${esc(r.t)}</b></td><td>${esc(e.prevVerdict || '없음')} → <b>${esc(e.verdict)}</b></td><td>${esc(strongest(e))}</td><td>${esc(biggestRisk(e))}</td><td>${esc(nextCheck(e))}</td><td>${esc(source(r, meta))}</td></tr>`;
+}
+const HEAD = '<thead><tr><th>티커</th><th>전일 판단 → 오늘 판단</th><th>가장 강한 근거</th><th>가장 큰 위험</th><th>다음 확인 조건</th><th>출처</th></tr></thead>';
+const table = (rows, meta, empty) => rows.length ? `<table>${HEAD}<tbody>${rows.map(r => row(r, meta)).join('')}</tbody></table>` : `<p class="empty">${esc(empty)}</p>`;
+
+function renderBriefing(snap, { redactHoldings }) {
+  const { status: st, meta } = snap; let rows = snap.rows;
+  const heldT = new Set(rows.filter(r => r.held).map(r => r.t));
+  const vis = redactHoldings ? rows.filter(r => !heldT.has(r.t)) : rows;
+  const holdChanged = rows.filter(r => r.held && r.e.changed), holdSame = rows.filter(r => r.held && !r.e.changed);
+  const entry = vis.filter(r => r.e.verdict === '진입 검토' && !r.held);
+  const det = vis.filter(r => r.e.category && !r.e.excluded && r.e.verdict !== '진입 검토' && !(r.e.verdict === '판단 보류'));
+  const cat = k => det.filter(r => r.e.category === k).sort((a, b) => b.e.strength - a.e.strength);
+  const excl = vis.filter(r => r.e.category && (r.e.excluded || r.e.verdict === '판단 보류') && !r.held);
+  const stale = st.code !== 'ok' && st.code !== 'zero';
+  const plain = [
+    `상태: ${st.label}`, `미국 거래일: ${snap.tradingDay}`, `보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'}`, `신규 진입 검토 ${entry.length}건`,
+    `초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}`];
+  return `<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surge Desk 일일 브리핑</title>
+<meta name="claude:search" content="미국 주식 급등주·거래량 이상감지 일일 요약 페이지. 보유 종목 판단 변경, 신규 진입 검토, 포착 종목, 제외 종목을 표로 정리하며 자바스크립트 없이 읽힌다. 장 마감 브리핑, 스캐너 리포트.">
+<meta name="surge:status" content="${esc(st.code)}"><meta name="surge:trading-day" content="${esc(snap.tradingDay)}">
+<style>
+/* VOICE 업무용 장 마감 보고 · IDEA 거래소 마감 게시판 · PICTURE 상태 띠와 표 · COLOUR 흰 바탕, 짙은 녹색, 산호색 경고 · TYPE 시스템 산세리프 · LAYOUT 한 열 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1714);--ink:light-dark(#10201b,#e9f2ee);--mut:light-dark(#4b5d57,#a8bab3);--rule:light-dark(#d6e0dc,#2a3a34);--g:#00463c;--warn:#c2412f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter",system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px max(4vw,16px) 48px}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px}h2{font-size:20px;margin:32px 0 8px;padding-top:12px;border-top:2px solid var(--g)}
+.st{padding:12px 16px;border-radius:6px;background:var(--g);color:#fff;margin:12px 0}.st.bad{background:var(--warn)}.st b{font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:7px 8px;border-bottom:1px solid var(--rule)}th{color:var(--mut);font-weight:600}
+.wrap{overflow-x:auto}.empty{color:var(--mut);padding:8px 0;margin:0}.meta td:first-child{color:var(--mut);white-space:nowrap;width:11em}
+.note{font-size:13px;color:var(--mut)}
+</style></head><body><main>
+<h1>Surge Desk 일일 브리핑 — ${esc(snap.tradingDay)}</h1>
+<p class="note">${redactHoldings ? '공개본: 보유 종목 정보는 제외됨.' : '전체본: 보유 종목 포함 — 외부 공개 금지.'} 시장 데이터는 ${esc(meta.providerNote || meta.source)}.</p>
+<div class="st${stale ? ' bad' : ''}" id="status" data-status="${esc(st.code)}"><b>상태: ${esc(st.label)}</b> — ${esc(st.message)}</div>
+<div class="wrap"><table class="meta"><tbody>
+<tr><td>미국 거래일</td><td>${esc(snap.tradingDay)}${stale ? ` (직전 거래일 결과 · 기대 거래일 ${esc(st.expectedDay)})` : ''}</td></tr>
+<tr><td>데이터 기준 시각</td><td>${esc(meta.dataAsOf)}</td></tr>
+<tr><td>지연 여부</td><td>${esc(meta.delay)} — 실시간 아님. 프리마켓·시간외 값은 별도 표기.</td></tr>
+<tr><td>출처</td><td>${esc(meta.source)} · 공시: ${esc(meta.filingSource || 'EDGAR 형식(합성)')}</td></tr>
+<tr><td>생성 시각</td><td>${esc(snap.generatedAt)} (${esc(st.session)})</td></tr>
+<tr><td>감시 범위</td><td>미국 거래소 보통주 ${esc(meta.universeN)}종목 (ETF·ETN·ADR·우선주·워런트·OTC 제외, 주가 $${esc(snap.config.universe.minPrice)} 미만 제외)</td></tr>
+</tbody></table></div>
+<h2>요약</h2><p>${plain.map(esc).join('<br>')}</p>
+<h2>1. 보유 종목 중 판단 변경</h2>
+${redactHoldings ? `<p class="empty">공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료).</p>` : table(holdChanged, meta, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `<p class="note">판단 유지: ${holdSame.map(r => esc(`${r.t} ${r.e.verdict}`)).join(' · ')}</p>` : '')}
+<h2>2. 신규 진입 검토</h2>
+${table(entry, meta, '오늘 진입 검토 후보 없음')}
+<h2>3. 초기 신호</h2>${table(cat('초기 신호'), meta, '초기 신호 없음')}
+<h2>4. 당일 급등</h2>${table(cat('당일 급등'), meta, '당일 급등 없음')}
+<h2>5. 후속 강세 후보</h2>${table(cat('후속 강세 후보'), meta, '후속 강세 후보 없음')}
+<h2>6. 주요 제외 종목</h2>${table(excl, meta, '제외 종목 없음')}
+<p class="note">판정은 매수·매도 권유가 아니라 사전에 정한 조건의 점검 결과입니다. 기준값과 검증 결과는 대시보드 설정·검증 화면에서 확인합니다.</p>
+</main></body></html>`;
+}
+module.exports = { renderBriefing };

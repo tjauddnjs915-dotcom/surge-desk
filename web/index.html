@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surge Desk 급등주 대시보드</title>
+<meta name="claude:search" content="미국 주식 급등주 탐색기와 거래량 이상감지, 종목별 매매 판단을 한 화면에 모은 대시보드. 포착 근거, 진입 적합성, 반대 근거, 다음 행동 조건을 종목별로 보고, 판정 임계값과 보유·관심 종목을 직접 수정한다. 짙은 녹색 상단 띠와 표, 20일 캔들 차트로 구성된 스캐너·트레이딩 데스크 화면.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE 업무용 트레이딩 데스크, 조밀하고 정돈된 금융지 그래픽 데스크 톤
+   IDEA 교통관제소 운행 게시판: 종목은 노선, 판정은 신호등, 행동 조건은 다음 정차역
+   PICTURE 오늘 판단 게시판과 선택 종목의 20일 캔들·거래량 차트(돌파·무효화·저항 선)
+   COLOUR 짙은 녹색 #00463c 첫 화면, 흰 바탕, 라임화이트 #e6f5c8 강조, 산호 #ff6f59 위험
+   TYPE Inter Tight 700 제목 + Inter / Noto Sans KR 본문
+   LAYOUT 상단 녹색 띠에 결론·상태·핵심 수치, 아래 게시판(좌)과 종목 상세(우), 600px 이하 한 열 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1613);--ink:light-dark(#0f1f1a,#e8f1ed);--mut:light-dark(#506660,#9fb4ad);--rule:light-dark(#dbe4e0,#263731);--soft:light-dark(#f2f6f4,#15211d);--g:#00463c;--g2:light-dark(#0b6b5b,#5fc4ad);--lime:#e6f5c8;--coral:#ff6f59;--coralInk:light-dark(#b3321f,#ff8f7d);--amber:light-dark(#8a5a00,#f2c46d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight","Noto Sans KR",system-ui,sans-serif;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(26px,3.6vw,40px);line-height:1.08;text-wrap:balance}
+h2{font-size:20px;line-height:1.2}h3{font-size:16px}
+button,input,select{font:inherit}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px)}
+.top{background:var(--g);color:#fff}
+.top a{color:var(--lime)}
+.wrap{max-width:1280px;margin:0 auto}
+.status{display:flex;flex-wrap:wrap;gap:6px 18px;margin:14px 0 0;font-size:14px;color:#d6ece5}
+.status b{color:#fff;font-weight:600}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-weight:600;font-size:13px;white-space:nowrap}
+.pill.ok{background:var(--lime);color:var(--g)}.pill.bad{background:var(--coral);color:#2a0b05}.pill.mid{background:#f2c46d;color:#2a1c00}
+.alert{margin-top:14px;padding:10px 14px;border-radius:6px;background:rgba(255,255,255,.1);border-left:4px solid var(--lime)}
+.alert.bad{border-color:var(--coral)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:1px;margin-top:18px;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.18)}
+.figs div{background:var(--g);padding:10px 12px}.figs b{display:block;font:700 clamp(24px,3vw,32px)/1.1 "Inter Tight",sans-serif;color:var(--lime)}.figs span{font-size:13px;color:#cfe6de}
+.scen{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:16px;font-size:13px;color:#cfe6de}
+.scen button{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:999px;padding:6px 12px;min-height:36px;cursor:pointer}
+.scen button[aria-pressed=true]{background:var(--lime);color:var(--g);border-color:var(--lime);font-weight:600}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .wrap{display:flex;gap:4px;overflow-x:auto;padding:0 max(4vw,16px)}
+nav a{flex:none;padding:12px 12px;color:var(--mut);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;min-height:44px}
+nav a[aria-current=page]{color:var(--ink);border-color:var(--g2)}
+main .wrap{padding:20px max(4vw,16px) 60px}
+.split{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:1000px){.split{grid-template-columns:minmax(0,1fr)}}
+.sec{margin:0 0 26px}.sec>h2{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;padding-bottom:6px;border-bottom:2px solid var(--g2);margin-bottom:4px}
+.sec>h2 small{font:500 13px Inter,sans-serif;color:var(--mut)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:13px;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.pick{cursor:pointer}tr.pick:hover{background:var(--soft)}tr.sel{background:var(--soft);box-shadow:inset 3px 0 0 var(--g2)}
+.tk{font-weight:700;font-family:"Inter Tight",sans-serif;font-size:15px}.nm{display:block;color:var(--mut);font-size:12.5px;max-width:16em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.v{display:inline-block;padding:2px 8px;border-radius:4px;font-weight:600;font-size:13px;white-space:nowrap;border:1.5px solid currentColor}
+.v-진입검토{background:var(--g);color:var(--lime);border-color:var(--g)}
+.v-관망{color:var(--mut)}
+.v-판단보류{color:var(--amber);border-style:dashed}
+.v-보유{color:var(--g2)}
+.v-비중축소검토{color:var(--coralInk)}
+.v-매도검토{background:var(--coral);color:#2a0b05;border-color:var(--coral)}
+.bar{height:8px;background:var(--rule);border-radius:4px;min-width:60px;position:relative}.bar i{position:absolute;inset:0 auto 0 0;background:var(--g2);border-radius:4px}
+.chg{font-size:12px;color:var(--coralInk);font-weight:600}
+.up{color:var(--g2)}.dn{color:var(--coralInk)}
+.empty{padding:14px;background:var(--soft);border-radius:6px;color:var(--mut);margin:8px 0}
+.empty b{color:var(--ink)}
+.detail{position:sticky;top:60px;border:1px solid var(--rule);border-radius:8px;padding:18px;background:var(--bg)}
+@media(max-width:1000px){.detail{position:static}}
+.dh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px;align-items:baseline}
+.verdict{margin:12px 0;padding:12px 14px;background:var(--soft);border-radius:6px;font-size:15.5px;line-height:1.5}
+.blk{margin-top:18px}.blk>h3{display:flex;gap:8px;align-items:baseline;margin-bottom:8px}.blk>h3 span{font:600 12.5px Inter,sans-serif;color:var(--mut)}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:10px 14px}
+.kv div{border-top:1px solid var(--rule);padding-top:6px}.kv span{display:block;font-size:12.5px;color:var(--mut)}.kv b{font:600 17px "Inter Tight",sans-serif;white-space:nowrap}
+.fig{position:relative;height:300px;margin-top:10px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter,sans-serif;fill:var(--mut);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.pl{display:grid;grid-template-columns:7.5em 4.5em minmax(0,1fr);gap:4px 10px;align-items:center;font-size:14px}
+.meter{display:flex;gap:2px}.meter i{width:11px;height:12px;background:var(--rule);border-radius:2px}.meter i.p{background:var(--g2)}.meter i.m{background:var(--coral)}
+ul.list{margin:0;padding-left:18px}ul.list li{margin:3px 0}
+.lab{display:inline-block;min-width:6.5em;font-weight:600;color:var(--mut);font-size:13px}
+.note{font-size:13px;color:var(--mut)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,22em),1fr));gap:22px}
+.card{border:1px solid var(--rule);border-radius:8px;padding:16px}
+label.f{display:grid;grid-template-columns:minmax(0,1fr) 7.5em;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--rule);font-size:14px}
+label.f small{display:block;color:var(--mut);font-size:12.5px}
+input[type=number],input[type=text]{width:100%;font-size:16px;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);min-height:40px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--g2);outline-offset:2px}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--g2)}
+.btn{background:var(--g);color:#fff;border:0;border-radius:6px;padding:9px 14px;min-height:42px;font-weight:600;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--rule)}
+.btn:active{transform:translateY(1px)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+pre{background:var(--soft);padding:12px;border-radius:6px;white-space:pre-wrap;font-size:13.5px;line-height:1.55;overflow-x:auto}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:4px;background:var(--soft);color:var(--mut);margin:1px 2px 1px 0;white-space:nowrap}
+.keep{color:var(--g2);font-weight:600}.drop{color:var(--coralInk);font-weight:600}
+.hide{display:none!important}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 2px;text-align:right}.stack td::before{content:attr(data-l);color:var(--mut);font-size:12.5px;text-align:left}.stack td.wide{display:block;text-align:left}.stack td.wide::before{display:block}.pl{grid-template-columns:6.5em 4em minmax(0,1fr)}label.f{grid-template-columns:minmax(0,1fr) 6.5em}}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s ease}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').querySelector('thead tr')?.cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="top band"><div class="wrap">
+  <h1 id="finding">오늘의 판단을 불러오는 중</h1>
+  <div class="status" id="status">데이터 파일을 읽는 중…</div>
+  <div id="alert"></div>
+  <div class="figs" id="figs"></div>
+  <div class="scen" id="scen"><span>상태 재현(합성 데이터):</span></div>
+</div></header>
+<nav><div class="wrap" id="nav">
+  <a href="#board">오늘 판단</a><a href="#portfolio">보유·관심 종목</a><a href="#rules">판정 기준</a><a href="#validation">지표 검증</a><a href="#muse">Muse 브리핑</a><a href="#data">데이터·갱신</a>
+</div></nav>
+<main><div class="wrap">
+<section id="v-board">
+  <div class="split">
+    <div id="boardList"></div>
+    <aside class="detail" id="detail" aria-live="polite"><p class="note">왼쪽 표에서 종목을 고르면 판단 근거와 다음 행동 조건이 나옵니다.</p></aside>
+  </div>
+</section>
+<section id="v-portfolio" class="hide">
+  <div class="grid2">
+    <div class="card"><h2>보유 종목</h2><p class="note">보유 종목은 거래량 급증 여부와 관계없이 매 거래일 평가합니다. 손절가를 비우면 돌파 가격·10일 스윙 저점으로 무효화 가격을 계산합니다.</p>
+      <div class="scroll"><table class="stack"><thead><tr><th>티커</th><th class="n">수량</th><th class="n">평단</th><th class="n">손절가</th><th>오늘 판단</th><th></th></tr></thead><tbody id="holdRows"></tbody></table></div>
+      <form class="row" id="holdForm" style="margin-top:12px"><input id="hT" type="text" placeholder="티커" aria-label="티커" style="width:7em;text-transform:uppercase" required><input id="hS" type="number" placeholder="수량" aria-label="수량" style="width:6.5em" min="0" step="any"><input id="hC" type="number" placeholder="평단" aria-label="평단" style="width:7em" min="0" step="any"><input id="hX" type="number" placeholder="손절가(선택)" aria-label="손절가" style="width:9em" min="0" step="any"><button class="btn" type="submit">추가</button></form>
+    </div>
+    <div class="card"><h2>관심 종목</h2><p class="note">관심 종목은 포착 여부와 관계없이 게시판에 표시합니다.</p>
+      <div id="watchList" class="row" style="margin:10px 0"></div>
+      <form class="row" id="watchForm"><input id="wT" type="text" placeholder="티커" aria-label="관심 티커" style="width:8em;text-transform:uppercase" required><button class="btn" type="submit">추가</button></form>
+      <div class="blk"><h3>저장과 반영</h3><p class="note" id="storeNote">변경은 이 페이지에 저장되고 화면 판정은 즉시 다시 계산됩니다. 다음 수집 대상에 넣으려면 아래 내용을 config/portfolio.json에 반영하세요.</p>
+      <div class="row"><button class="btn ghost" id="copyPf" type="button">portfolio.json 복사</button><button class="btn ghost" id="resetPf" type="button">수집본으로 되돌리기</button><span class="note" id="pfMsg"></span></div></div>
+    </div>
+  </div>
+</section>
+<section id="v-rules" class="hide">
+  <div class="row" style="justify-content:space-between;margin-bottom:12px"><h2>판정 기준과 임계값</h2><div class="row"><button class="btn ghost" id="copyCfg" type="button">config 복사</button><button class="btn ghost" id="resetCfg" type="button">기본값 복원</button><span class="note" id="cfgMsg"></span></div></div>
+  <p class="note">값을 바꾸면 이 화면의 모든 판정이 같은 엔진으로 즉시 다시 계산됩니다. 계산 기간(20일 등)은 원시 일봉이 필요해 다음 수집 때 반영됩니다. 유사 사례 분포는 수집 시점 기준값입니다.</p>
+  <div class="grid2" id="cfgForm"></div>
+  <div class="blk card"><h3>판정 구조</h3><ul class="list">
+    <li><b>신호 강도(0–100)</b>와 <b>진입 적합성(판정)</b>은 따로 계산합니다. 강도는 거래량 35 · 가격 30 · 상대강도 20 · 재료 15 비중이며, 같은 움직임에서 나온 지표(20일 평균 배수, 중앙값 배수, 거래대금 배수, Z)는 계열 안에서 최대값 하나만 씁니다.</li>
+    <li>4대 근거는 각각 −2 ~ +2점입니다. 핵심 데이터(가격·거래)가 없거나 빠진 근거가 허용 개수를 넘으면 <b>판단 보류</b>, 한 근거가 +2 이상이고 다른 근거가 −2 이하이면 <b>근거 충돌로 판단 보류</b>입니다.</li>
+    <li>미보유 종목: 거래정지·유동성 미달·스프레드 초과는 매매 후보에서 제외 → 돌파 기준 이격 초과 또는 손익비 미달이면 관망 → 실적 발표 임박이면 관망 → 근거 합계가 기준 이상이면 진입 검토.</li>
+    <li>보유 종목: 무효화 가격 하회, 거래량 동반 20일선 이탈, 악재 공시 후 하락은 매도 검토 → 실적 임박, 20일선 대비 과열, 신규 발행 등록, 20일선 하회는 비중 축소 검토 → 그 외 보유.</li>
+  </ul></div>
+</section>
+<section id="v-validation" class="hide"><div id="valBox"><p class="note">검증 결과를 읽는 중…</p></div></section>
+<section id="v-muse" class="hide"><div id="museBox"></div></section>
+<section id="v-data" class="hide"><div id="dataBox"></div></section>
+</div></main>
+<script src="decide.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const D = window.Decide;
+const pct = (x, d = 1) => x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(d)}%`;
+const px = x => x == null ? '—' : '$' + (x >= 100 ? x.toFixed(1) : x.toFixed(2));
+const big = x => x == null ? '—' : x >= 1e9 ? `$${(x / 1e9).toFixed(2)}B` : `$${(x / 1e6).toFixed(1)}M`;
+const vcls = v => 'v v-' + String(v).replace(/\s/g, '');
+const SCEN = [['normal', '정상 · 신규 감지'], ['zero', '감지 0건'], ['delay', '데이터 갱신 지연'], ['failure', '수집 실패'], ['holiday', '휴장']];
+const store = { get(k) { try { return JSON.parse(localStorage.getItem('surge:' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('surge:' + k, JSON.stringify(v)); } catch (e) { } } };
+let snap = null, val = null, cfg = null, pf = null, rows = [], sel = null, scen = store.get('scen') || 'normal', db = null, pfFromDb = false;
+
+function recompute() {
+  const held = Object.fromEntries(pf.holdings.map(h => [h.ticker, h])), watch = new Set(pf.watchlist);
+  rows = snap.rows.map(r => ({ ...r, held: held[r.t] || null, watch: watch.has(r.t), e: D.run(r.f, r.fp, cfg, held[r.t] || null) }));
+  for (const h of pf.holdings) if (!rows.some(r => r.t === h.ticker)) rows.push({ t: h.ticker, name: '수집 대상 아님', held: h, watch: false, missing: true, e: { verdict: '판단 보류', prevVerdict: null, reason: '이번 수집 데이터에 없음 — portfolio.json 반영 후 다음 수집부터 평가', summary: '판단 보류 — 이번 수집 데이터에 없는 종목. portfolio.json 반영 후 다음 수집부터 평가.', category: null, strength: null, contra: [], next: [], changes: [], pillars: {} } });
+  for (const t of pf.watchlist) if (!rows.some(r => r.t === t)) rows.push({ t, name: '수집 대상 아님', held: null, watch: true, missing: true, e: { verdict: '판단 보류', prevVerdict: null, reason: '이번 수집 데이터에 없음', summary: '판단 보류 — 이번 수집 데이터에 없는 종목.', category: null, strength: null, contra: [], next: [], changes: [], pillars: {} } });
+  render();
+}
+
+function header() {
+  const st = snap.status, held = rows.filter(r => r.held), entry = rows.filter(r => !r.held && r.e.verdict === '진입 검토');
+  const det = rows.filter(r => r.e.category), chg = held.filter(r => r.e.changed), ex = det.filter(r => r.e.excluded || r.e.verdict === '판단 보류');
+  const stale = !['ok', 'zero'].includes(st.code);
+  const parts = [];
+  if (chg.length) parts.push(`보유 ${chg.length}종목 판단 변경`);
+  parts.push(entry.length ? `진입 검토 ${entry.length}종목` : '오늘 진입 검토 후보 없음');
+  if (det.length) parts.push(`포착 ${det.length}종목`); else parts.push('포착 0건');
+  $('#finding').textContent = (stale ? `${snap.tradingDay} 기준 · ` : '') + parts.join(' · ');
+  const cls = { ok: 'ok', zero: 'ok', holiday: 'mid', delayed: 'mid', failed: 'bad' }[st.code];
+  $('#status').innerHTML = `<span class="pill ${cls}">${esc(st.label)}</span><span>미국 거래일 <b>${esc(snap.tradingDay)}</b></span><span>데이터 기준 <b>${esc(snap.meta.dataAsOf)}</b></span><span>지연 <b>${esc(snap.meta.delay)}</b></span><span>출처 <b>${esc(snap.meta.source)}</b></span><span>생성 ${esc(snap.generatedAt)} · ${esc(st.session)}</span>`;
+  $('#alert').innerHTML = `<div class="alert${st.code === 'failed' ? ' bad' : ''}">${esc(st.message)}${snap.meta.providerNote ? ` <b>${esc(snap.meta.providerNote)} — 티커·회사명은 가상입니다.</b>` : ''}</div>`;
+  const n = k => det.filter(r => r.e.category === k).length;
+  $('#figs').innerHTML = [[entry.length, '진입 검토'], [chg.length, '보유 판단 변경'], [n('초기 신호'), '초기 신호'], [n('당일 급등'), '당일 급등'], [n('후속 강세 후보'), '후속 강세 후보'], [ex.length, '제외·보류']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  $('#scen').innerHTML = '<span>상태 재현(합성 데이터):</span>' + SCEN.map(([k, l]) => `<button type="button" data-s="${k}" aria-pressed="${k === scen}">${l}</button>`).join('');
+}
+
+function trow(r) {
+  const e = r.e, f = r.f || {};
+  return `<tr class="pick${sel === r.t ? ' sel' : ''}" data-t="${esc(r.t)}" tabindex="0"><td><span class="tk">${esc(r.t)}</span><span class="nm">${e.category ? esc(e.category) + ' · ' : ''}${esc(r.name)}</span></td>
+  <td class="n">${e.strength == null ? '—' : `<div class="row" style="flex-wrap:nowrap;justify-content:flex-end"><span>${e.strength}</span><div class="bar" style="width:60px"><i style="width:${e.strength}%"></i></div></div>`}</td>
+  <td><span class="${vcls(e.verdict)}">${esc(e.verdict)}</span>${e.changed ? `<div class="chg">${esc(e.prevVerdict)}에서 변경</div>` : ''}</td>
+  <td class="n ${f.ret1 >= 0 ? 'up' : 'dn'}">${pct(f.ret1)}</td><td class="n">${f.rvol != null ? f.rvol.toFixed(1) + '배' : '—'}</td><td class="n">${big(f.dollarVol)}</td></tr>`;
+}
+const THEAD = '<thead><tr><th>종목</th><th class="n">신호 강도</th><th>판단</th><th class="n">등락률</th><th class="n">거래량</th><th class="n">거래대금</th></tr></thead>';
+const tbl = (list, empty) => list.length ? `<div class="scroll"><table class="stack">${THEAD}<tbody>${list.map(trow).join('')}</tbody></table></div>` : `<div class="empty">${empty}</div>`;
+
+function board() {
+  const held = rows.filter(r => r.held).sort((a, b) => (b.e.changed - a.e.changed));
+  const entry = rows.filter(r => !r.held && r.e.verdict === '진입 검토');
+  const det = rows.filter(r => !r.held && r.e.category && r.e.verdict !== '진입 검토' && !r.e.excluded && r.e.verdict !== '판단 보류');
+  const ex = rows.filter(r => !r.held && r.e.category && (r.e.excluded || r.e.verdict === '판단 보류'));
+  const watch = rows.filter(r => r.watch && !r.held && !r.e.category);
+  const by = k => det.filter(r => r.e.category === k).sort((a, b) => b.e.strength - a.e.strength);
+  const stale = !['ok', 'zero'].includes(snap.status.code) ? ` <small>${esc(snap.tradingDay)} 결과</small>` : '';
+  $('#boardList').innerHTML = `
+  <div class="sec"><h2>보유 종목${stale}<small>매 거래일 평가 · 변경 먼저</small></h2>${tbl(held, '등록된 보유 종목 없음 — 보유·관심 종목 화면에서 추가')}</div>
+  <div class="sec"><h2>신규 진입 검토${stale}</h2>${tbl(entry, `<b>오늘 진입 검토 후보 없음</b> — ${snap.status.code === 'zero' ? '포착 조건을 충족한 종목이 없습니다. 정상 결과입니다.' : '포착 종목은 있지만 추격 위험·손익비·이벤트 조건을 통과한 종목이 없습니다.'}`)}</div>
+  ${['초기 신호', '당일 급등', '후속 강세 후보'].map(k => `<div class="sec"><h2>${k}<small>${{ '초기 신호': '변동성 축소·거래량 증가 속 돌파', '당일 급등': `등락률 ${pct(cfg.detect.surgeRetMin, 0)} 이상 + 거래량 ${cfg.detect.rvolMin}배 이상`, '후속 강세 후보': `최근 ${cfg.detect.followWindowDays}일 내 급등 후 돌파 가격 유지` }[k]}</small></h2>${tbl(by(k), `${k} 없음`)}</div>`).join('')}
+  <p class="note">진입 검토·제외 종목은 분류와 관계없이 해당 표에만 표시합니다.</p>
+  <div class="sec"><h2>제외·판단 보류</h2>${tbl(ex, '제외 종목 없음')}</div>
+  <div class="sec"><h2>관심 종목<small>포착되지 않은 종목</small></h2>${tbl(watch, '관심 종목이 모두 위에 표시되었거나 등록된 종목이 없습니다')}</div>`;
+}
+
+function chart(r) {
+  const s = $('#chart'); if (!s || !r.chart) return;
+  const B = r.chart, lv = r.e.levels || {};
+  const draw = () => {
+    const W = s.clientWidth, H = s.clientHeight; if (!W) return;
+    const m = { l: 8, r: 64, t: 10, b: 22 }, vh = H * 0.22, ph = H - m.t - m.b - vh - 8;
+    const lines = [[lv.nextRes, '다음 저항', 'var(--mut)', '5 4'], [lv.base, '돌파 가격', 'var(--g2)', ''], [lv.invalid, '무효화', 'var(--coral)', '']].filter(x => x[0]);
+    const lo = Math.min(...B.map(b => b[3]), ...lines.map(x => x[0])) * 0.99, hi = Math.max(...B.map(b => b[2]), ...lines.map(x => x[0])) * 1.01;
+    const y = v => m.t + ph - (v - lo) / (hi - lo) * ph, bw = (W - m.l - m.r) / B.length, x = i => m.l + bw * i + bw / 2;
+    const vmax = Math.max(...B.map(b => b[5])), vy0 = H - m.b;
+    let g = '';
+    if (lv.entryLo && lv.entryHi) g += `<rect x="${m.l}" width="${W - m.l - m.r}" y="${y(lv.entryHi)}" height="${Math.max(1, y(lv.entryLo) - y(lv.entryHi))}" fill="var(--g2)" opacity=".12"/>`;
+    B.forEach((b, i) => { const up = b[4] >= b[1], c = up ? 'var(--g2)' : 'var(--coral)', w = Math.max(2, bw * 0.6);
+      g += `<line x1="${x(i)}" x2="${x(i)}" y1="${y(b[2])}" y2="${y(b[3])}" stroke="${c}" stroke-width="1.2"/><rect x="${x(i) - w / 2}" width="${w}" y="${y(Math.max(b[1], b[4]))}" height="${Math.max(1, Math.abs(y(b[1]) - y(b[4])))}" fill="${up ? 'var(--bg)' : c}" stroke="${c}" stroke-width="1.2"/>`;
+      g += `<rect x="${x(i) - w / 2}" width="${w}" y="${vy0 - b[5] / vmax * vh}" height="${b[5] / vmax * vh}" fill="${i === B.length - 1 ? 'var(--g2)' : 'var(--rule)'}"/>`; });
+    const avg = r.f && r.f.avgVol20; if (avg) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${vy0 - avg / vmax * vh}" y2="${vy0 - avg / vmax * vh}" stroke="var(--mut)" stroke-dasharray="3 3"/><text x="${W - m.r + 4}" y="${vy0 - avg / vmax * vh + 4}">20일 평균</text>`;
+    let used = [];
+    for (const [v, l, c, d] of lines) { let ty = y(v) + 4; while (used.some(u => Math.abs(u - ty) < 14)) ty += 14; used.push(ty);
+      g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${c}" stroke-width="1.5" stroke-dasharray="${d}"/><text x="${W - m.r + 4}" y="${ty}">${W < 520 ? l.slice(0, 2) : l}</text>`; }
+    const step = W < 520 ? 10 : 5; B.forEach((b, i) => { if (i % step === 0 || i === B.length - 1) g += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${esc(b[0].slice(5))}</text>`; });
+    s.innerHTML = g;
+  };
+  if (window._ro) window._ro.disconnect(); window._ro = new ResizeObserver(draw); window._ro.observe(s); draw();
+}
+
+function meter(sv) { if (sv == null) return '<span class="note">없음</span>'; let h = ''; for (let k = -2; k <= 2; k++) { if (k === 0) continue; h += `<i class="${k < 0 && sv <= k ? 'm' : k > 0 && sv >= k ? 'p' : ''}"></i>`; } return `<span class="meter">${h}</span>`; }
+
+function detail() {
+  const r = rows.find(x => x.t === sel); const box = $('#detail');
+  if (!r) { box.innerHTML = '<p class="note">왼쪽 표에서 종목을 고르면 판단 근거와 다음 행동 조건이 나옵니다.</p>'; return; }
+  const e = r.e, f = r.f || {};
+  if (r.missing) { box.innerHTML = `<div class="dh"><h2>${esc(r.t)}</h2><span class="${vcls(e.verdict)}">${esc(e.verdict)}</span></div><div class="verdict">${esc(e.summary)}</div>`; return; }
+  const an = r.analog, ss = snap.meta;
+  const sess = f.premarket || f.afterhours ? `<div class="kv" style="margin-top:10px"><div><span>프리마켓</span><b>${f.premarket ? `${px(f.premarket.last)} ${pct(f.premarket.chg)}` : '데이터 없음'}</b></div><div><span>정규장 종가</span><b>${px(f.close)} ${pct(f.ret1)}</b></div><div><span>시간외</span><b>${f.afterhours ? `${px(f.afterhours.last)} ${pct(f.afterhours.chg)}` : '데이터 없음'}</b></div></div>` : `<p class="note">프리마켓·시간외 데이터 없음 — 정규장 종가 기준.</p>`;
+  const cats = (f.catalysts || []).map(c => `<li><b>${esc(c.label)}</b> ${esc(c.form)} · ${esc(c.title)}<br><span class="note">최초 공개 ${esc(c.ts.slice(0, 16).replace('T', ' '))} ET${c.reactionTs ? ` · 가격·거래량 반응 ${esc(c.reactionTs.slice(11, 16))} ET (${c.lagMin >= 0 ? `공개 ${c.lagMin}분 후` : `공개 ${-c.lagMin}분 전 — 선반응`})` : ''} · 출처 ${esc(c.source)}</span>${c.rumor ? ' <span class="tag">출처 불명 루머</span>' : ''}${c.recirculated ? ' <span class="tag">기존 뉴스 재유통</span>' : ''}</li>`).join('') || '<li>재료 미확인 — 관련 공시·뉴스가 확인되지 않았습니다.</li>';
+  const P = ['market', 'price', 'fund', 'risk'];
+  const fam = e.families ? Object.entries(e.families).map(([k, v]) => `<div class="pl"><span>${k}</span><span class="n">${Math.round(v * 100)}</span><div class="bar"><i style="width:${Math.round(v * 100)}%"></i></div></div>`).join('') : '';
+  const anH = an ? (an.n ? `<p class="note">${esc(an.basis)} · 사례 ${an.n}건${an.enough ? '' : ` — 표본 ${snap.config.analog.minSamples}건 미만, 참고 수준`}</p><div class="scroll"><table><thead><tr><th></th><th class="n">하위 25%</th><th class="n">중앙값</th><th class="n">상위 25%</th><th class="n">상승 비율</th></tr></thead><tbody>${[['1거래일', an.r1], ['3거래일', an.r3], ['5거래일', an.r5]].map(([l, q]) => `<tr><td>${l}</td><td class="n">${pct(q.p25)}</td><td class="n">${pct(q.med)}</td><td class="n">${pct(q.p75)}</td><td class="n">${q.win == null ? '—' : Math.round(q.win * 100) + '%'}</td></tr>`).join('')}<tr><td>5일 내 하방 폭</td><td class="n" colspan="2">중앙값 ${pct(an.dn.med)}</td><td class="n" colspan="2">하위 10% ${pct(an.dn.p10)}</td></tr></tbody></table></div>` : `<p class="note">${esc(an.basis)} — 일치 사례 없음.</p>`) : '<p class="note">포착되지 않아 유사 사례를 계산하지 않았습니다.</p>';
+  const contra = e.contra.length ? e.contra.map(c => `<li><span class="lab">${esc(c.k)}</span>${esc(c.t)}</li>`).join('') : '<li>확인된 반대 근거 없음</li>';
+  const opt = f.optional || {};
+  box.innerHTML = `<div class="dh"><div><h2>${esc(r.t)} <span class="note" style="font-weight:500">${esc(r.name)}</span></h2><span class="note">${esc(r.sector)} · ${esc(r.exchange)}${r.held ? ' · 보유' : r.watch ? ' · 관심' : ''}</span></div><div><span class="${vcls(e.verdict)}">${esc(e.verdict)}</span></div></div>
+  <div class="blk"><h3>1. 오늘 판단 <span>전일 ${esc(e.prevVerdict || '없음')} → 오늘 ${esc(e.verdict)}</span></h3>
+    <div class="verdict">${esc(e.summary)}</div><ul class="list">${e.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>
+  <div class="blk"><h3>2. 포착 유형과 핵심 근거 <span>${esc(e.category || '포착 없음')} · 신호 강도 ${e.strength ?? '—'}</span></h3>
+    ${e.triggers.length ? `<ul class="list">${e.triggers.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+    <div class="kv" style="margin-top:10px"><div><span>종가</span><b>${px(f.close)}</b></div><div><span>등락률</span><b class="${f.ret1 >= 0 ? 'up' : 'dn'}">${pct(f.ret1)}</b></div><div><span>거래량 배수 (평균/중앙값)</span><b>${f.rvol ?? '—'} / ${f.rvolMed ?? '—'}배</b></div><div><span>거래대금</span><b>${big(f.dollarVol)}</b></div><div><span>시가 갭</span><b>${pct(f.gap)}</b></div><div><span>VWAP 대비</span><b>${pct(f.vwapPos)}</b></div><div><span>종가 위치(당일 범위)</span><b>${f.clv != null ? Math.round(f.clv * 100) + '%' : '—'}</b></div><div><span>지수 / 업종 대비</span><b>${pct(f.excessIdx)} / ${pct(f.excessSec)}</b></div><div><span>업종 내 순위 · 동반 상승</span><b>${f.sectorRank ? `${f.sectorRank}/${f.sectorN}` : '—'} · ${f.breadth != null ? Math.round(f.breadth * 100) + '%' : '—'}</b></div><div><span>업종 ETF(${esc(ss.sectorEtf?.[r.sector] || '—')})</span><b>${pct(f.secRet)}</b></div></div>
+    ${f.firstBreakout ? `<p class="note">최초 돌파 감지 ${esc(f.firstBreakout.detectedAt)} · 돌파 가격 ${px(f.firstBreakout.price)} · 종가 유지 ${f.firstBreakout.closeHeld ? '예' : '아니오'}${f.squeeze ? ` · 변동성 축소(범위 ${f.rangeRatio}배, 거래량 ${f.volContraction}배)` : ''}${f.pullback ? ` · 눌림: ${esc(f.pullback)}` : ''}</p>` : ''}
+    <div class="fig"><svg id="chart" role="img" aria-label="최근 20거래일 가격과 거래량"></svg></div>
+    <p class="note">최근 20거래일 일봉 · 아래는 거래량(점선: 20일 평균) · 음영: 진입 검토 가격대</p>
+    ${sess}
+    <h3 style="margin-top:14px">주요 공시·재료</h3><ul class="list">${cats}</ul>
+    <h3 style="margin-top:14px">4대 근거 <span class="note">(−2 ~ +2)</span></h3>${P.map(k => `<div class="pl"><span>${D.PLABEL[k]}</span>${meter(e.pillars[k]?.s)}<span class="note">${esc(e.pillars[k]?.why)}</span></div>`).join('')}
+    <p class="note">근거 합계 ${e.total}점 · 진입 기준 ${e.threshold}점</p>
+    <h3 style="margin-top:14px">신호 강도 구성 <span class="note">계열별 최대값</span></h3>${fam}
+    <h3 style="margin-top:14px">유사 사례</h3>${anH}
+    <p class="note">보조 지표: 유통주식수 ${opt.float ? `${(opt.float.shares / 1e6).toFixed(0)}M주 (${esc(opt.float.asOf)}, ${esc(opt.float.source)})` : '미확보'} · 공매도 잔고 ${opt.shortInterest ? `${opt.shortInterest.pctFloat}% (${esc(opt.shortInterest.asOf)}, ${esc(opt.shortInterest.source)})` : '미확보'} · 옵션 미확보 · 호가 스프레드 ${f.spreadPct != null ? f.spreadPct + '%' : '미확인'}</p></div>
+  <div class="blk"><h3>3. 반대 근거</h3><ul class="list">${contra}</ul></div>
+  <div class="blk"><h3>4. 다음 행동 조건</h3><ul class="list">${e.next.map(n => `<li><span class="lab">${esc(n.k)}</span>${esc(n.t)}</li>`).join('')}</ul></div>`;
+  chart(r);
+}
+
+function portfolioView() {
+  $('#holdRows').innerHTML = pf.holdings.map((h, i) => { const r = rows.find(x => x.t === h.ticker); return `<tr><td><span class="tk">${esc(h.ticker)}</span></td><td class="n">${esc(h.shares ?? '—')}</td><td class="n">${px(h.cost)}</td><td class="n">${h.stop ? px(h.stop) : '자동'}</td><td>${r ? `<span class="${vcls(r.e.verdict)}">${esc(r.e.verdict)}</span>` : ''}</td><td><button class="btn ghost" type="button" data-rmh="${i}">삭제</button></td></tr>`; }).join('') || '<tr><td colspan="6" class="note">보유 종목 없음</td></tr>';
+  $('#watchList').innerHTML = pf.watchlist.map((t, i) => `<span class="pill" style="border:1px solid var(--rule)">${esc(t)} <button type="button" data-rmw="${i}" aria-label="${esc(t)} 삭제" style="border:0;background:none;color:var(--mut);cursor:pointer;min-height:28px">✕</button></span>`).join('') || '<span class="note">관심 종목 없음</span>';
+}
+
+const CFG_UI = [
+  ['포착(거래량 이상감지)', [['detect.rvolMin', '거래량 감지 배수', '직전 20거래일 평균 대비(기준일 제외)'], ['detect.surgeRetMin', '당일 급등 등락률', '소수(0.08 = 8%)'], ['detect.earlyRetMax', '초기 신호 최대 등락률', '이보다 크면 당일 급등'], ['detect.breakoutDollarVolMult', '돌파 거래대금 배수', ''], ['detect.followWindowDays', '후속 강세 확인 기간(일)', ''], ['detect.followRetMin', '후속 강세 허용 하락', '소수'], ['detect.squeezeRangeRatioMax', '변동성 축소: 범위 비율', '10일 범위 / 60일 중앙값'], ['detect.squeezeVolRatioMax', '변동성 축소: 거래량 비율', '10일 / 이전 50일']]],
+  ['체결 가능성', [['liquidity.minDollarVol', '최소 20일 평균 거래대금($)', '미달 시 매매 후보 제외'], ['liquidity.maxSpreadPct', '최대 호가 스프레드(%)', '없으면 미확인'], ['liquidity.minRegularDollarVolAfterPremarket', '장전 급등 후 정규장 최소 거래대금($)', ''], ['universe.minPrice', '최소 주가($)', '']]],
+  ['진입 가격 검토', [['entry.maxExtensionPct', '돌파 기준 최대 이격(%)', '초과 시 관망(추격 위험)'], ['entry.entryZonePct', '진입 검토 구간 폭(%)', '돌파 가격부터'], ['entry.invalidationBufferPct', '무효화 여유(%)', '돌파 가격 아래'], ['entry.minRewardRisk', '최소 손익비', '다음 저항까지 / 무효화까지'], ['entry.earningsBlackoutDays', '실적 발표 회피(거래일)', '']]],
+  ['보유 종목', [['holding.trimExtensionOverMA20Pct', '20일선 대비 과열(%)', '비중 축소 검토'], ['holding.earningsWarnDays', '실적 경고(거래일)', '비중 축소 검토'], ['holding.sellBreakRvol', '이탈 거래량 배수', '매도 검토']]],
+  ['종합 판정', [['decision.minPillarScoreForEntry', '진입 근거 합계 기준', '전체 지표 사용 시'], ['decision.conflictHigh', '충돌 판정 상단', ''], ['decision.conflictLow', '충돌 판정 하단', ''], ['decision.maxMissingPillars', '허용 누락 근거 수', '초과 시 판단 보류'], ['analog.minSamples', '유사 사례 최소 표본', '미만이면 참고 수준']]],
+];
+const FEAT_UI = [['sectorRS', '시장·업종 대비 강도'], ['squeeze', '변동성 축소 후 돌파'], ['holdQuality', '급등의 유지력'], ['catalyst', '재료와 가격 반응'], ['riskFilter', '체결·희석·일정 위험 (필수)'], ['chaseFilter', '추격 진입 여부 (필수)'], ['zscore', '거래량 Z-score (보조 후보)']];
+const getp = (o, p) => p.split('.').reduce((a, k) => a?.[k], o), setp = (o, p, v) => { const k = p.split('.'); const last = k.pop(); k.reduce((a, x) => a[x], o)[last] = v; };
+function cfgView() {
+  $('#cfgForm').innerHTML = CFG_UI.map(([t, items]) => `<div class="card"><h3>${t}</h3>${items.map(([p, l, h]) => `<label class="f"><span>${l}${h ? `<small>${h}</small>` : ''}</span><input type="number" step="any" id="c-${p.replace('.', '-')}" data-p="${p}" value="${esc(getp(cfg, p))}"></label>`).join('')}</div>`).join('')
+    + `<div class="card"><h3>사용 지표</h3>${FEAT_UI.map(([k, l]) => `<label class="f"><span>${l}${val?.why?.[k] ? `<small>검증: ${esc(val.why[k])}</small>` : ''}</span><input type="checkbox" id="c-f-${k}" data-f="${k}" ${cfg.features[k] ? 'checked' : ''}></label>`).join('')}</div>`
+    + `<div class="card"><h3>계산 기간 <span class="note">다음 수집 시 반영</span></h3>${Object.entries(cfg.windows).map(([k, v]) => `<label class="f"><span>${{ rvolLookback: '상대거래량 기간', rangeShort: '변동성 단기 범위', rangeLong: '변동성 장기 범위', resistanceLookback: '저항 계산 기간', pivotLookback: '피벗 고점 탐색 기간', analogHorizon: '유사 사례 기간' }[k] || k}</span><input type="text" id="c-w-${k}" data-w="${k}" value="${esc(Array.isArray(v) ? v.join(',') : v)}"></label>`).join('')}</div>`;
+}
+
+function validationView() {
+  if (!val) { $('#valBox').innerHTML = '<div class="empty">검증 결과 파일이 없습니다. pipeline/backtest.js를 실행하세요.</div>'; return; }
+  const v = val, row = x => { const t = x.test; return `<tr><td>${esc(x.name)}</td><td class="n">${t.detect.n}</td><td class="n">${pct(t.detect.validRate)}</td><td class="n">${pct(t.detect.r1)}</td><td class="n">${pct(t.detect.r3)}</td><td class="n">${pct(t.detect.r5)}</td><td class="n">${pct(t.detect.mae)}</td><td class="n">${pct(t.detect.coverage, 0)}</td><td class="n">${t.detect.meanLead == null ? '—' : t.detect.meanLead.toFixed(1)}</td><td class="n">${t.trade.n}</td><td class="n">${pct(t.trade.avg, 2)}</td><td class="n">${pct(t.trade.mdd)}</td><td class="n">${pct(t.trade.maeAvg)}</td></tr>`; };
+  const full = v.variants.find(x => x.kind === 'full');
+  $('#valBox').innerHTML = `<div class="sec"><h2>지표 효과 검증 <small>설정 ${esc(v.train.join(' ~ '))} → 검증 ${esc(v.test.join(' ~ '))} (시간순 분할)</small></h2>
+  <div class="empty" style="border-left:4px solid var(--coral)"><b>합성 데이터 결과입니다.</b> ${esc(v.caveat)}</div>
+  <p class="note">설정 기간에서 고른 값: 거래량 ${v.tuned.rvolMin}배 · 최대 이격 ${v.tuned.maxExtensionPct}% (검증 기간에는 고정). 표본 ${v.universe}종목, 상장폐지 ${v.delistedIncluded}종목 포함. ${esc(v.episodeDef)}.</p>
+  <div class="scroll"><table><thead><tr><th>구성 (검증 기간)</th><th class="n">알림</th><th class="n">유효 포착</th><th class="n">1일</th><th class="n">3일</th><th class="n">5일</th><th class="n">하방 폭</th><th class="n">급등 포착률</th><th class="n">포착 시차</th><th class="n">거래</th><th class="n">평균 손익</th><th class="n">최대 낙폭</th><th class="n">최대 불리</th></tr></thead><tbody>${v.variants.map(row).join('')}</tbody></table></div>
+  <p class="note">수익률은 진입가 대비 중앙값. 포착 시차: 급등 시작일 기준 며칠 앞서 처음 포착했는지(양수 = 먼저). 거래: 진입 검토 판정만 체결.</p></div>
+  <div class="grid2"><div class="card"><h3>기본 판정 채택 여부</h3><ul class="list">${Object.entries(v.keep).map(([k, on]) => `<li><span class="${on ? 'keep' : 'drop'}">${on ? '유지' : '제외 제안'}</span> ${esc((FEAT_UI.find(x => x[0] === k) || [k, k])[1])} — ${esc(v.why[k])}</li>`).join('')}</ul><p class="note">합성 데이터에서는 기본 설정을 바꾸지 않습니다. 실데이터에서 <code>node pipeline/backtest.js --adapter live --apply</code>로 실행하면 개선 없는 지표가 기본 판정에서 빠집니다.</p></div>
+  <div class="card"><h3>분류별 성과 (전체 지표, 검증 기간)</h3><div class="scroll"><table><thead><tr><th>분류</th><th class="n">알림</th><th class="n">유효</th><th class="n">1일</th><th class="n">3일</th><th class="n">5일</th><th class="n">하방</th></tr></thead><tbody>${Object.entries(full.test.byCat).map(([k, s]) => `<tr><td>${k}</td><td class="n">${s.n}</td><td class="n">${pct(s.validRate)}</td><td class="n">${pct(s.r1)}</td><td class="n">${pct(s.r3)}</td><td class="n">${pct(s.r5)}</td><td class="n">${pct(s.mae)}</td></tr>`).join('')}</tbody></table></div>
+  <h3 style="margin-top:14px">검증 규칙</h3><ul class="list">${Object.entries(v.rules).map(([k, t]) => `<li><span class="lab">${{ entry: '진입', exit: '청산', valid: '유효 포착', costs: '비용', sizing: '낙폭 계산' }[k] || k}</span>${esc(t)}</li>`).join('')}<li><span class="lab">정보 시점</span>각 날짜의 지표는 그날 종가·그날 20:00 ET까지 공개된 공시만 사용. 유사 사례는 결과가 확정된 과거 사례만 사용.</li></ul>
+  <p class="note">청산 사유: ${Object.entries(full.test.trade.exits).map(([k, n]) => `${esc(k)} ${n}`).join(' · ')}</p></div></div>`;
+}
+
+const MUSE_PROMPT = `매일 미국 정규장 마감 후(한국시간 오전 7시 이후) 아래 URL을 읽고 보고해줘.
+URL: {URL}
+
+1. 페이지 맨 위 "상태"를 먼저 확인해. 정상 / 감지 0건 / 데이터 갱신 지연 / 수집 실패 / 휴장 중 무엇인지, 그리고 "미국 거래일"이 어제 미국 거래일과 같은지 말해줘. 다르면 "직전 거래일(날짜) 결과"라고 명시하고 신규 판단처럼 전하지 마.
+2. "1. 보유 종목 중 판단 변경" 표의 모든 행을 먼저 전해줘: 티커, 전일 → 오늘 판단, 가장 큰 위험, 다음 확인 조건.
+3. "2. 신규 진입 검토" 표를 전해줘. "오늘 진입 검토 후보 없음"이면 그 문장을 그대로 정상 결과로 전해.
+4. 초기 신호 · 당일 급등 · 후속 강세 후보는 각 분류에서 신호가 강한 순서로 최대 3개씩, 가장 강한 근거와 가장 큰 위험을 한 줄씩.
+5. 주요 제외 종목은 티커와 제외 이유만.
+6. 표에 없는 수치나 전망을 추가하지 말고, 판정은 권유가 아니라 조건 점검 결과라는 점을 유지해. 페이지를 읽지 못하면 "브리핑 페이지 접근 실패"라고만 보고해.`;
+function museView() {
+  const url = window.MUSE_URL || '(공개 설정 후 받은 브리핑 URL)';
+  $('#museBox').innerHTML = `<div class="grid2"><div class="card"><h2>Muse용 일일 요약 URL</h2>
+  <p>브리핑 페이지는 자바스크립트 없이 읽히는 정적 HTML(텍스트와 표)입니다. 상태는 <code>&lt;meta name="surge:status"&gt;</code>와 본문 첫 줄에도 들어 있습니다.</p>
+  <ul class="list"><li><b>전체본</b> — 보유 종목 포함. 비공개로만 두세요.</li><li><b>공개본</b> — 보유 종목 행을 모두 빼고 "보유 n종목 평가 완료"만 표시.</li></ul>
+  <h3 style="margin-top:12px">접근 방식과 공개 범위</h3><ul class="list">
+  <li>Claude 아티팩트 링크는 기본 비공개이고, 공개 링크로 바꾸면 링크를 아는 누구나 볼 수 있습니다. Muse가 로그인 없이 읽으려면 공개해야 하므로 <b>공개본만</b> 공개하는 것을 권합니다.</li>
+  <li>보유 종목까지 Muse에 주려면: 직접 운영하는 정적 호스팅(예: 비공개 저장소의 Actions가 만든 파일을 Cloudflare Pages·S3에 올리고 추측 불가 경로나 접근 토큰 적용)에 전체본을 두세요. Muse가 헤더 인증을 지원하지 않으면 추측 불가 경로가 현실적인 대안입니다.</li>
+  <li>Claude 아티팩트 링크가 자바스크립트 없이도 본문을 내려주는지는 확인하지 못했습니다. 등록 후 Muse가 표를 읽는지 한 번 확인하세요.</li></ul></div>
+  <div class="card"><h2>상태별 표시 미리보기</h2><p class="note">같은 생성기로 만든 상태별 요약 페이지입니다.</p><ul class="list">${SCEN.map(([k, l]) => `<li><a href="briefing/${k}.html">${l}</a> · <a href="briefing/${k}-public.html">공개본</a></li>`).join('')}</ul>
+  <div class="scroll"><table><thead><tr><th>상황</th><th>대시보드</th><th>요약 페이지</th></tr></thead><tbody>
+  <tr><td>신규 감지</td><td>분류별 표에 추가, 상단 수치 갱신</td><td>3–5번 표에 행 추가</td></tr>
+  <tr><td>진입 보류(관망)</td><td>판단 칸 "관망" + 사유 한 줄</td><td>분류 표에 관망 → 이유·다음 확인 조건</td></tr>
+  <tr><td>보유 판단 변경</td><td>보유 표 맨 위, "○○에서 변경" 표시</td><td>1번 표 첫 행</td></tr>
+  <tr><td>감지 0건</td><td>녹색 "감지 0건" + "오늘 진입 검토 후보 없음"</td><td>상태 감지 0건, 각 표 "없음" 문장</td></tr>
+  <tr><td>데이터 갱신 지연</td><td>노란 띠, 직전 거래일 결과로 표시</td><td>상태·직전 거래일 명시</td></tr>
+  <tr><td>수집 실패</td><td>산호색 띠, 실패 사유와 직전 성공일</td><td>상태 수집 실패, 직전 성공일 결과</td></tr>
+  <tr><td>휴장</td><td>노란 띠, 휴장일 이름과 직전 거래일</td><td>상태 휴장, 직전 거래일 결과</td></tr></tbody></table></div></div></div>
+  <div class="card" style="margin-top:22px"><div class="row" style="justify-content:space-between"><h2>Muse에 등록할 일일 점검 프롬프트</h2><div class="row"><button class="btn" id="copyMuse" type="button">프롬프트 복사</button><span class="note" id="museMsg"></span></div></div><pre id="musePrompt">${esc(MUSE_PROMPT.replace('{URL}', url))}</pre></div>`;
+}
+
+function dataView() {
+  const m = snap.meta, u = snap.config.universe;
+  $('#dataBox').innerHTML = `<div class="grid2"><div class="card"><h2>사용 데이터</h2><div class="scroll"><table><thead><tr><th>항목</th><th>용도</th><th>실데이터 출처(어댑터)</th><th>이 화면</th></tr></thead><tbody>
+  <tr><td>일봉 OHLCV·VWAP</td><td>상대거래량, 돌파, 유지력</td><td>Polygon 호환 집계 API (그룹 일봉 + 종목 분봉)</td><td>합성</td></tr>
+  <tr><td>분봉 누적 거래량</td><td>장중 동일 시각 비교</td><td>같은 API 1분봉</td><td>장 마감 후 실행이라 미사용</td></tr>
+  <tr><td>지수·업종 ETF</td><td>시장·업종 대비 강도</td><td>SPY·QQQ, XLK 등 업종 ETF</td><td>가상 지수·업종 ETF</td></tr>
+  <tr><td>공시</td><td>재료·희석, 최초 공개 시각</td><td>SEC EDGAR submissions (acceptanceDateTime)</td><td>EDGAR 형식 합성</td></tr>
+  <tr><td>실적 일정</td><td>이벤트 위험</td><td>실적 캘린더 API(키 필요)</td><td>합성</td></tr>
+  <tr><td>호가 스프레드·거래정지</td><td>체결 가능성</td><td>NBBO 견적, 거래소 정지 목록</td><td>합성, 일부 미확인</td></tr>
+  <tr><td>유통주식수·공매도·옵션</td><td>보조 지표(기준일 표기)</td><td>출처·기준일 확보 시에만</td><td>일부 종목만 합성</td></tr></tbody></table></div>
+  <p class="note">지금 화면: ${esc(m.source)} · ${esc(m.indexName)} · ${m.universeN}종목 · 유사 사례 DB ${m.eventsInAnalogDB}건.</p></div>
+  <div class="card"><h2>감시 대상과 제외 기준</h2><ul class="list"><li>거래소: NYSE, Nasdaq, NYSE American, NYSE Arca, Cboe BZX 상장 <b>보통주(CS)</b></li><li>제외: ${esc(u.exclude.join(', '))}</li><li>주가 $${u.minPrice} 미만 제외, 20일 평균 거래대금 $${(u.minAvgDollarVol20 / 1e6).toFixed(0)}M 미만은 매매 후보에서 제외(탐색 결과에는 이유와 함께 표시)</li><li>거래 이력 21거래일 미만(신규 상장 등)은 판단 보류</li></ul>
+  <h2 style="margin-top:16px">갱신 방식</h2><ul class="list"><li>미국 정규장 종료(16:00 ET) 후 최종 데이터가 들어오는 18:00 ET 이후 1회 수집·판정 → 대시보드 데이터와 요약 페이지 재생성. 같은 URL을 덮어씁니다.</li><li>18:00 ET까지 최종 데이터가 없으면 "데이터 갱신 지연", API 오류는 "수집 실패"로 표시하고 직전 성공 거래일 결과를 유지합니다.</li><li>NYSE 휴장일은 "휴장"과 휴장일 이름, 직전 거래일을 표시합니다. 달력: ${esc(m.sessions)}.</li><li>시각은 모두 미국 동부시간(ET). 실시간 데이터가 아니면 "종가 기준(EOD)" 또는 "지연"으로 표시합니다.</li></ul></div></div>
+  <details class="card" style="margin-top:22px"><summary><b>내 스냅샷 붙여넣기</b> — 파이프라인이 만든 data.json 내용을 넣으면 이 화면에서 바로 봅니다</summary><textarea id="paste" style="width:100%;min-height:140px;margin-top:10px;font:13px monospace;padding:8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink)" aria-label="data.json 붙여넣기"></textarea><div class="row"><button class="btn" id="loadPaste" type="button">불러오기</button><span class="note" id="pasteMsg"></span></div></details>`;
+}
+
+function render() { header(); board(); detail(); portfolioView(); validationView(); }
+
+function route() {
+  const h = (location.hash || '#board').slice(1); let view = h;
+  if (h.startsWith('t-')) { view = 'board'; sel = h.slice(2); }
+  if (!['board', 'portfolio', 'rules', 'validation', 'muse', 'data'].includes(view)) view = 'board';
+  for (const s of document.querySelectorAll('main section')) s.classList.toggle('hide', s.id !== 'v-' + view);
+  for (const a of document.querySelectorAll('#nav a')) { if (a.getAttribute('href') === '#' + view) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  if (snap) { board(); detail(); }
+}
+
+async function savePf() {
+  store.set('pf:' + scen, pf);
+  if (db) { try { await db.doc('config/portfolio').set({ holdings: pf.holdings, watchlist: pf.watchlist, savedAt: new Date().toString() }); $('#pfMsg').textContent = '저장됨(아티팩트 DB)'; } catch (e) { $('#pfMsg').textContent = '이 브라우저에만 저장됨'; } }
+  else $('#pfMsg').textContent = '이 브라우저에만 저장됨';
+}
+
+async function load(k) {
+  scen = k; store.set('scen', k);
+  $('#status').textContent = '데이터 파일을 읽는 중…';
+  try {
+    const res = await fetch(`data/${k}.json`); if (!res.ok) throw new Error('HTTP ' + res.status);
+    snap = await res.json();
+  } catch (e) { $('#finding').textContent = '데이터 파일을 읽지 못했습니다'; $('#status').textContent = `data/${k}.json — ${e.message}`; return; }
+  cfg = store.get('cfg') || JSON.parse(JSON.stringify(snap.config));
+  pf = pfFromDb ? pf : (store.get('pf:' + k) || JSON.parse(JSON.stringify(snap.portfolio)));
+  if (!sel || !snap.rows.some(r => r.t === sel)) { const first = snap.rows.find(r => r.held && D.run(r.f, r.fp, cfg, r.held).changed) || snap.rows.find(r => r.e.verdict === '진입 검토') || snap.rows.find(r => r.e.category) || snap.rows.find(r => r.held); sel = first ? first.t : null; }
+  cfgView(); museView(); dataView(); recompute(); route();
+}
+
+document.addEventListener('click', async ev => {
+  const t = ev.target.closest('[data-t]'); if (t) { sel = t.dataset.t; history.replaceState(null, '', '#t-' + sel); board(); detail(); if (innerWidth < 1000) $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+  const s = ev.target.closest('[data-s]'); if (s) { load(s.dataset.s); return; }
+  const rh = ev.target.closest('[data-rmh]'); if (rh) { pf.holdings.splice(+rh.dataset.rmh, 1); await savePf(); recompute(); return; }
+  const rw = ev.target.closest('[data-rmw]'); if (rw) { pf.watchlist.splice(+rw.dataset.rmw, 1); await savePf(); recompute(); return; }
+  const copy = async (txt, el) => { try { await navigator.clipboard.writeText(txt); el.textContent = '복사됨'; } catch (e) { el.textContent = '복사가 막혀 있습니다 — 아래 내용을 직접 선택하세요'; } };
+  if (ev.target.id === 'copyPf') copy(JSON.stringify({ holdings: pf.holdings, watchlist: pf.watchlist }, null, 2), $('#pfMsg'));
+  if (ev.target.id === 'resetPf') { pf = JSON.parse(JSON.stringify(snap.portfolio)); await savePf(); recompute(); $('#pfMsg').textContent = '수집본으로 되돌림'; }
+  if (ev.target.id === 'copyCfg') copy(JSON.stringify(cfg, null, 2), $('#cfgMsg'));
+  if (ev.target.id === 'resetCfg') { cfg = JSON.parse(JSON.stringify(snap.config)); store.set('cfg', null); cfgView(); recompute(); $('#cfgMsg').textContent = '기본값 복원'; }
+  if (ev.target.id === 'copyMuse') copy($('#musePrompt').textContent, $('#museMsg'));
+  if (ev.target.id === 'loadPaste') { try { const j = JSON.parse($('#paste').value); if (!j.rows || !j.status) throw new Error('rows·status 항목이 없습니다'); snap = j; cfg = JSON.parse(JSON.stringify(j.config)); pf = JSON.parse(JSON.stringify(j.portfolio)); cfgView(); museView(); recompute(); $('#pasteMsg').textContent = '불러옴'; } catch (e) { $('#pasteMsg').textContent = '읽기 실패: ' + e.message; } }
+});
+document.addEventListener('keydown', ev => { const t = ev.target.closest && ev.target.closest('tr[data-t]'); if (t && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); t.click(); } });
+document.addEventListener('change', ev => {
+  const el = ev.target;
+  if (el.dataset.p) { const v = parseFloat(el.value); if (isFinite(v)) { setp(cfg, el.dataset.p, v); store.set('cfg', cfg); recompute(); $('#cfgMsg').textContent = '다시 계산함'; } }
+  if (el.dataset.f) { cfg.features[el.dataset.f] = el.checked; store.set('cfg', cfg); recompute(); $('#cfgMsg').textContent = '다시 계산함'; }
+  if (el.dataset.w) { const v = el.value.includes(',') ? el.value.split(',').map(Number) : Number(el.value); cfg.windows[el.dataset.w] = v; store.set('cfg', cfg); $('#cfgMsg').textContent = '계산 기간은 다음 수집 때 반영 — config 복사로 내보내세요'; }
+});
+$('#holdForm').addEventListener('submit', async ev => { ev.preventDefault(); const t = $('#hT').value.trim().toUpperCase(); if (!/^[A-Z0-9.\-]{1,8}$/.test(t)) return; const num = id => { const v = parseFloat($(id).value); return isFinite(v) ? v : null; }; pf.holdings = pf.holdings.filter(h => h.ticker !== t).concat([{ ticker: t, shares: num('#hS'), cost: num('#hC'), stop: num('#hX'), added: new Date().toLocaleDateString('sv') }]); ev.target.reset(); await savePf(); recompute(); });
+$('#watchForm').addEventListener('submit', async ev => { ev.preventDefault(); const t = $('#wT').value.trim().toUpperCase(); if (!/^[A-Z0-9.\-]{1,8}$/.test(t) || pf.watchlist.includes(t)) return; pf.watchlist.push(t); ev.target.reset(); await savePf(); recompute(); });
+addEventListener('hashchange', route);
+
+fetch('data/validation.json').then(r => r.ok ? r.json() : null).then(j => { val = j; if (snap) { validationView(); cfgView(); } }).catch(() => { });
+load(scen);
+// 보유·관심 종목 저장소(있으면 사용, 없으면 이 브라우저에만 저장)
+if (window.claude && window.claude.use) window.claude.use('db').then(async d => {
+  if (!d) return; db = d;
+  try { const s = await d.doc('config/portfolio').get(); if (s.exists) { const v = s.data(); pf = { holdings: [...(v.holdings || [])], watchlist: [...(v.watchlist || [])] }; pfFromDb = true; if (snap) recompute(); $('#storeNote').textContent = '보유·관심 종목은 이 아티팩트의 저장소에 보관됩니다(소유자만 읽고 씀). 다음 수집에 쓰려면 portfolio.json에 반영하세요.'; } } catch (e) { }
+}).catch(() => { });
+}
+</script>
+</body>
+</html>

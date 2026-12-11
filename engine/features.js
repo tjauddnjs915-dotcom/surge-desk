@@ -1,0 +1,130 @@
+// 원시 데이터(일봉·공시·일정·희석·호가)에서 '그날 알 수 있었던' 정보만으로 특징을 계산한다.
+'use strict';
+const cal = require('./calendar');
+const mean = a => a.reduce((s, x) => s + x, 0) / a.length;
+const median = a => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const sd = a => { const m = mean(a); return Math.sqrt(mean(a.map(x => (x - m) ** 2))); };
+const r4 = x => x == null || !isFinite(x) ? null : Math.round(x * 1e4) / 1e4;
+const r2 = x => x == null || !isFinite(x) ? null : Math.round(x * 100) / 100;
+
+const POS = new Set(['earnings_beat', 'guidance_raise', 'contract', 'regulatory_approval']);
+const NEG = new Set(['guidance_cut', 'offering', 'regulatory_reject', 'delisting_notice']);
+const CAT_LABEL = { earnings_beat: '실적 상회', earnings_miss: '실적 하회', guidance_raise: '가이던스 상향', guidance_cut: '가이던스 하향', contract: '계약 공시', regulatory_approval: '규제 승인', regulatory_reject: '규제 불허', offering: '증자', shelf: '발행 등록(S-3)', atm: 'ATM 프로그램', reverse_split: '역분할', delisting_notice: '상장유지 미달 통지', other: '기타 공시' };
+
+// 최근 거래일 종료(ET 20:00) 시점까지 공개된 공시만 사용
+function visibleUntil(day) { return `${day}T20:00:00${cal.etOffsetHours(day) === -4 ? '-04:00' : '-05:00'}`; }
+
+function pivotHighs(bars, end, look, w = 5) {
+  const out = []; const s = Math.max(w, end - look);
+  for (let k = s; k <= end - w; k++) { let ok = true; for (let j = k - w; j <= k + w; j++) if (j !== k && bars[j] && bars[j].h > bars[k].h) { ok = false; break; } if (ok) out.push({ d: bars[k].d, p: bars[k].h }); }
+  return out;
+}
+
+function computeAt(tk, i, ctx, cfg) {
+  const W = cfg.windows, D = cfg.detect, bars = tk.bars, b = bars[i];
+  const f = { ticker: tk.ticker, date: b.d, i, close: b.c, open: b.o, high: b.h, low: b.l, vol: b.v, vwap: b.vw ?? null };
+  f.history = i + 1;
+  f.insufficient = i < W.rvolLookback + 1;
+  f.stale = b.d !== ctx.day;
+  f.marketCap = tk.meta.sharesOut ? b.c * tk.meta.sharesOut : null;
+  if (i >= 1) { const p = bars[i - 1]; f.prevClose = p.c; f.ret1 = r4(b.c / p.c - 1); f.gap = r4(b.o / p.c - 1); }
+  f.range = b.h - b.l; f.clv = f.range > 0 ? r4((b.c - b.l) / f.range) : 0.5;
+  f.vwapPos = b.vw ? r4(b.c / b.vw - 1) : null; f.fadeFromHigh = r4(b.c / b.h - 1);
+  f.dollarVol = Math.round((b.vw || b.c) * b.v);
+  if (!f.insufficient) {
+    const pv = bars.slice(i - W.rvolLookback, i).map(x => x.v);
+    const avg = mean(pv), med = median(pv);
+    f.avgVol20 = Math.round(avg); f.rvol = r2(b.v / avg); f.rvolMed = r2(b.v / med);
+    const lv = pv.map(v => Math.log(v + 1)); f.volZ = r2((Math.log(b.v + 1) - mean(lv)) / (sd(lv) || 1));
+    const pdv = bars.slice(i - W.rvolLookback, i).map(x => (x.vw || x.c) * x.v); f.avgDollarVol20 = Math.round(mean(pdv)); f.dvMult = r2(f.dollarVol / mean(pdv));
+    f.resistance = r4(Math.max(...bars.slice(i - W.resistanceLookback, i).map(x => x.h)));
+    f.breakout = b.c > f.resistance; f.breakoutPct = r4(b.c / f.resistance - 1);
+    const c20 = bars.slice(i - 19, i + 1).map(x => x.c); f.ma20 = r4(mean(c20));
+    f.extMA20 = r4(b.c / f.ma20 - 1);
+    if (i >= 50) f.ma50 = r4(mean(bars.slice(i - 49, i + 1).map(x => x.c)));
+    let tr = []; for (let k = i - 13; k <= i; k++) { const q = bars[k], pq = bars[k - 1]; tr.push(Math.max(q.h - q.l, Math.abs(q.h - pq.c), Math.abs(q.l - pq.c))); } f.atr14 = r4(mean(tr));
+    f.swingLow10 = r4(Math.min(...bars.slice(i - 10, i).map(x => x.l)));
+    f.swingLow5 = r4(Math.min(...bars.slice(i - 5, i).map(x => x.l)));
+  }
+  // 변동성 축소(전일까지 기준)
+  if (i > W.rangeLong + W.rangeShort + 1) {
+    const width = k => { const s = bars.slice(k - W.rangeShort, k); return (Math.max(...s.map(x => x.h)) - Math.min(...s.map(x => x.l))) / bars[k - 1].c; };
+    const wNow = width(i); const hist = []; for (let k = i - W.rangeLong; k < i - W.rangeShort; k++) hist.push(width(k));
+    f.rangeRatio = r2(wNow / median(hist));
+    f.volContraction = r2(mean(bars.slice(i - W.rangeShort, i).map(x => x.v)) / mean(bars.slice(i - W.rangeLong, i - W.rangeShort).map(x => x.v)));
+    f.squeeze = f.rangeRatio <= D.squeezeRangeRatioMax && f.volContraction <= D.squeezeVolRatioMax;
+  }
+  // 최근 급등일(후속 강세 판정용, 오늘 제외)
+  for (let j = i - 1; j >= Math.max(W.rvolLookback + 1, i - D.followWindowDays); j--) {
+    const q = bars[j], pq = bars[j - 1]; const pv = bars.slice(j - W.rvolLookback, j).map(x => x.v); const rv = q.v / mean(pv); const rt = q.c / pq.c - 1;
+    if (rt >= D.surgeRetMin && rv >= D.rvolMin) {
+      const lvl = Math.max(...bars.slice(j - W.resistanceLookback, j).map(x => x.h));
+      f.recentSurge = { date: q.d, daysAgo: i - j, ret: r4(rt), rvol: r2(rv), level: r4(lvl), vol: q.v, high: q.h, close: q.c };
+      const held = bars.slice(j + 1, i + 1).every(x => x.c >= lvl);
+      f.recentSurge.heldLevel = held;
+      const prevV = bars[i - 1].v;
+      if (b.l >= lvl * (1 - cfg.entry.invalidationBufferPct / 100) && b.v < 0.7 * q.v) f.pullback = '거래량 감소 속 지지';
+      else if (b.c < lvl && b.v > prevV) f.pullback = '거래량 증가 속 이탈';
+      else if (b.c < lvl) f.pullback = '돌파 가격 하회';
+      else f.pullback = '혼조';
+      break;
+    }
+  }
+  // 최초 돌파 감지와 종가 유지
+  if (!f.insufficient) {
+    for (let j = Math.max(W.rvolLookback + 1, i - 9); j <= i; j++) {
+      const q = bars[j]; const lvl = Math.max(...bars.slice(j - W.resistanceLookback, j).map(x => x.h));
+      const pdv = mean(bars.slice(j - W.rvolLookback, j).map(x => (x.vw || x.c) * x.v));
+      if (q.c > lvl && (q.vw || q.c) * q.v >= D.breakoutDollarVolMult * pdv) {
+        const after = bars.slice(j, i + 1); const held = after.every(x => x.c >= lvl);
+        f.firstBreakout = { date: q.d, price: r4(lvl), daysAgo: i - j, closeHeld: held, detectedAt: q.intradayBreakTs || `${q.d} 종가 확정` };
+        break;
+      }
+    }
+  }
+  // 다음 저항(피벗 고점)
+  const piv = pivotHighs(bars, i, W.pivotLookback).concat(f.recentSurge ? [{ d: f.recentSurge.date, p: f.recentSurge.high, k: '최근 급등일 고점' }] : []).filter(p => p.p > b.c * 1.005).sort((x, y) => x.p - y.p);
+  if (piv.length) f.nextRes = { price: r4(piv[0].p), date: piv[0].d, basis: piv[0].k || `피벗 고점(${piv[0].d})` };
+  else if (f.atr14) f.nextRes = { price: r4(b.c + 2 * f.atr14), date: null, basis: '상단 매물 없음 · ATR×2 추정' };
+  // 시장·업종
+  const ix = ctx.index[b.d], sx = ctx.sector[tk.meta.sector]?.[b.d];
+  if (ix) { f.idxRet = ix.ret; f.idxAboveMA50 = ix.aboveMA50; f.excessIdx = f.ret1 != null ? r4(f.ret1 - ix.ret) : null; }
+  if (sx) { f.secRet = sx.ret; f.excessSec = f.ret1 != null ? r4(f.ret1 - sx.ret) : null; }
+  const peers = ctx.peerRets[tk.meta.sector]?.[b.d];
+  if (peers && f.ret1 != null) { f.sectorRank = 1 + peers.filter(x => x > f.ret1).length; f.sectorN = peers.length; f.breadth = r2(peers.filter(x => x > 0).length / peers.length); }
+  // 공시·재료
+  const vis = visibleUntil(b.d); const from = cal.tradingDaysBack(b.d, 3)[0];
+  f.catalysts = (tk.filings || []).filter(x => x.ts <= vis && x.ts.slice(0, 10) >= from).map(x => {
+    const lagMin = x.reactionTs ? Math.round((Date.parse(x.reactionTs) - Date.parse(x.ts)) / 60000) : null;
+    return { type: x.category, label: CAT_LABEL[x.category] || x.category, form: x.form, ts: x.ts, title: x.title, source: x.source, url: x.url || null, reactionTs: x.reactionTs || null, lagMin, recirculated: !!x.recirculated, rumor: !!x.rumor, polarity: POS.has(x.category) ? 1 : NEG.has(x.category) ? -1 : 0 };
+  });
+  f.filingsOk = tk.filingsOk !== false;
+  // 실적 일정
+  const ne = (tk.earnings?.dates || []).filter(d => d > b.d).sort()[0];
+  if (ne) { f.nextEarnings = ne; f.earningsInDays = cal.tradingDaysBetween(b.d, ne); }
+  f.lastEarnings = (tk.earnings?.history || []).filter(e => e.date <= b.d).slice(-1)[0] || null;
+  // 희석·재무
+  const dil = tk.dilution || {}; const dd = [];
+  const fl = (tk.filings || []).filter(x => x.ts <= vis);
+  const within = (x, days) => cal.tradingDaysBetween(x.ts.slice(0, 10), b.d) <= days;
+  const shelf = fl.filter(x => ['S-3', 'S-3ASR', 'S-1', 'F-3'].includes(x.form) && within(x, 250)).slice(-1)[0];
+  if (shelf) dd.push({ stage: '발행 등록', text: `${shelf.form} 등록 ${shelf.ts.slice(0, 10)}`, sev: -1 });
+  const issued = fl.filter(x => /^424B/.test(x.form) && within(x, 20)).slice(-1)[0];
+  if (issued) dd.push({ stage: '실제 발행', text: `${issued.form} 발행 ${issued.ts.slice(0, 10)}${issued.amount ? ` · $${(issued.amount / 1e6).toFixed(0)}M` : ''}`, sev: -2 });
+  if (dil.atm && dil.atm.start <= b.d) dd.push({ stage: '향후 발행 가능', text: `ATM 잔여 $${(dil.atm.remaining / 1e6).toFixed(0)}M (시총 대비 ${f.marketCap ? Math.round(dil.atm.remaining / f.marketCap * 100) : '?'}%)`, sev: -1 });
+  if (dil.convertPct) dd.push({ stage: '향후 발행 가능', text: `전환증권·워런트 잠재 희석 ${dil.convertPct}%`, sev: dil.convertPct >= 10 ? -1 : 0 });
+  const rs = fl.filter(x => x.category === 'reverse_split' && within(x, 250)).slice(-1)[0];
+  if (rs) dd.push({ stage: '역분할', text: `역분할 ${rs.ts.slice(0, 10)}`, sev: -1 });
+  if (dil.runwayQuarters != null && dil.runwayQuarters < 4) dd.push({ stage: '현금 소진', text: `현금 여력 약 ${dil.runwayQuarters}분기 · 차환 부담`, sev: -1 });
+  f.dilution = dd; f.dilutionKnown = !!tk.dilution;
+  // 체결 가능성
+  const q = (tk.quotes || {})[b.d] || {};
+  f.spreadPct = q.spreadPct ?? null; f.halted = !!q.halted; f.haltReason = q.haltReason || null;
+  f.premarket = (tk.sessions || {})[b.d]?.pre || null; f.afterhours = (tk.sessions || {})[b.d]?.post || null;
+  f.regularDollarVol = f.dollarVol;
+  f.optional = { float: tk.meta.float ?? null, shortInterest: tk.meta.shortInterest ?? null, options: null };
+  f.name = tk.meta.name; f.sector = tk.meta.sector; f.exchange = tk.meta.exchange;
+  return f;
+}
+
+module.exports = { computeAt, mean, median, r2, r4, CAT_LABEL, visibleUntil };
