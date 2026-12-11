@@ -149,6 +149,7 @@
     for (const d of f.dilution || []) if (d.sev < 0) contra.push({ k: '희석', t: `${d.stage} — ${d.text}` });
     if (f.earningsInDays != null && f.earningsInDays <= Math.max(c.entry.earningsBlackoutDays, c.holding.earningsWarnDays)) contra.push({ k: '임박한 실적', t: `${f.nextEarnings} 발표 (D-${f.earningsInDays})` });
     for (const k of missing) contra.push({ k: '데이터 부족', t: `${PLABEL[k]}: ${pl[k].why}` });
+    if (f.earningsKnown === false) contra.push({ k: '데이터 부족', t: '다음 실적 발표일 미확보 — 일정 위험 미반영' });
     if (f.spreadPct == null) contra.push({ k: '데이터 부족', t: '호가 스프레드 미확인 (호가 데이터 미확보)' });
     for (const x of f.catalysts || []) { if (x.rumor) contra.push({ k: '재료 신뢰도', t: `출처 불명 루머 — ${x.title}` }); if (x.recirculated) contra.push({ k: '재료 신뢰도', t: `기존 뉴스 재유통 — ${x.title}` }); if (x.lagMin != null && x.lagMin < -15) contra.push({ k: '재료 신뢰도', t: `공시 ${-x.lagMin}분 전 가격 선반응` }); }
     if (f.clv <= 0.3 && cls.category) contra.push({ k: '유지력', t: `종가가 당일 범위 하단(${Math.round(f.clv * 100)}%)` });

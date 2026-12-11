@@ -1,20 +1,31 @@
-# 미국 정규장 종료 후 최종 데이터 수집·판정·요약 페이지 갱신 (평일 23:40 UTC = 18:40 EST / 19:40 EDT)
+# 미국 정규장 종료 후 최종 데이터 수집·판정·요약 페이지 생성
+# 평일 23:40 UTC = 18:40 EST(겨울) / 19:40 EDT(여름). 수동 실행: Actions 탭 → surge-desk-daily → Run workflow
 name: surge-desk-daily
 on:
   schedule: [{ cron: '40 23 * * 1-5' }]
   workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency: { group: surge-desk, cancel-in-progress: false }
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 150   # 무료 요금제 첫 실행은 과거 일봉 수집에 약 1시간
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node pipeline/run.js --adapter live --out out/today
+      - uses: actions/cache/restore@v4
+        with: { path: .cache, key: surge-${{ github.run_id }}, restore-keys: surge- }
+      - name: 수집·판정
+        run: node pipeline/run.js --adapter live --out out/today
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-      # 공개 호스팅에는 공개본만 올린다. 전체본(보유 종목 포함)은 비공개 저장소나 추측 불가 경로에만 둔다.
-      - run: mkdir -p site && cp out/today/briefing-public.html site/index.html
-      - uses: actions/upload-pages-artifact@v3
-        with: { path: site }
+          POLYGON_RATE_PER_MIN: '5'
+      - uses: actions/cache/save@v4
+        if: always()
+        with: { path: .cache, key: surge-${{ github.run_id }} }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: briefing, path: out/today, retention-days: 14 }

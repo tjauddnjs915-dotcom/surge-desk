@@ -23,15 +23,17 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
   const prevDay = cal.prevTradingDay(evalDay);
   const held = Object.fromEntries((portfolio.holdings || []).map(h => [h.ticker, h]));
   const watch = new Set(portfolio.watchlist || []);
-  const feats = L.allFeatures(data, ctx, cfg);
+  const big = Object.keys(data.tickers).length > 400;
+  const feats = L.allFeatures(data, ctx, cfg, { light: true });
   const db = L.eventDB(data, feats, cfg, evalDay);
   const rows = [];
   for (const tk of Object.values(data.tickers)) {
     let i = tk._idx[evalDay]; let stale = false;
     if (i == null) { if (!held[tk.ticker] && !watch.has(tk.ticker)) continue; const last = tk.bars.findLastIndex(b => b.d < evalDay); if (last < 0) continue; i = last; stale = true; }
-    const f = { ...feats[tk.ticker][i], stale: stale || feats[tk.ticker][i].stale && false };
-    f.stale = stale;
-    const ip = tk._idx[prevDay]; const fp = ip != null ? feats[tk.ticker][ip] : null;
+    const f = computeAt(tk, i, { ...ctx, day: evalDay }, cfg); f.stale = stale;
+    const ip = tk._idx[prevDay]; const fp = ip != null ? computeAt(tk, ip, { ...ctx, day: prevDay }, cfg) : null;
+    // 대형 유니버스: 브라우저 재계산용 후보군만 저장(거래량 1.2배 이상 또는 ±4% 이상, 보유·관심)
+    if (big && !held[tk.ticker] && !watch.has(tk.ticker) && !(f.rvol >= 1.2 || Math.abs(f.ret1 || 0) >= 0.04 || (fp && (fp.rvol >= 1.2 || Math.abs(fp.ret1 || 0) >= 0.04)))) continue;
     const e = Decide.run(f, fp, cfg, held[tk.ticker] || null);
     const an = L.analogs(f, e.category, db, cfg);
     rows.push({ t: tk.ticker, name: tk.meta.name, sector: tk.meta.sector, exchange: tk.meta.exchange, held: held[tk.ticker] || null, watch: watch.has(tk.ticker), f, fp, analog: an, chart: tk.bars.slice(Math.max(0, i - 19), i + 1).map(b => [b.d, b.o, b.h, b.l, b.c, b.v]), e });
@@ -40,7 +42,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
   if (!status.code) { status.code = det.length ? 'ok' : 'zero'; status.label = det.length ? '정상' : '감지 0건'; status.message = det.length ? `${evalDay} 정규장 최종 데이터 반영 완료.` : `${evalDay} 기준 포착 조건을 충족한 종목이 없습니다(정상 결과).`; }
   return {
     generatedAt: status.now, tradingDay: evalDay, prevTradingDay: prevDay, status,
-    meta: { ...data.meta, indexName: data.indexName, sectorEtf: data.sectorEtf, universeN: Object.keys(data.tickers).length, eventsInAnalogDB: db.length, dataAsOf: `${evalDay} 16:00 ET 정규장 종가`, sessions: '프리마켓 04:00–09:30 · 정규장 09:30–16:00 · 시간외 16:00–20:00 (ET)' },
+    meta: { ...data.meta, indexName: data.indexName, sectorEtf: data.sectorEtf, universeN: Object.keys(data.tickers).length, eventsInAnalogDB: db.length, rowsNote: big ? '대형 유니버스: 후보군(거래량 1.2배 또는 ±4%)과 보유·관심 종목만 저장 — 브라우저 재계산도 이 범위 안' : null, limits: data.meta.limits || null, dataAsOf: `${evalDay} 16:00 ET 정규장 종가`, sessions: '프리마켓 04:00–09:30 · 정규장 09:30–16:00 · 시간외 16:00–20:00 (ET)' },
     config: cfg, portfolio, rows
   };
 }

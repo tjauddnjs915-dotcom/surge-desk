@@ -20,7 +20,8 @@ function pivotHighs(bars, end, look, w = 5) {
   return out;
 }
 
-function computeAt(tk, i, ctx, cfg) {
+function computeAt(tk, i, ctx, cfg, opts = {}) {
+  const light = !!opts.light; // 유사 사례·검증용: 피벗·최초 돌파·희석 계산 생략
   const W = cfg.windows, D = cfg.detect, bars = tk.bars, b = bars[i];
   const f = { ticker: tk.ticker, date: b.d, i, close: b.c, open: b.o, high: b.h, low: b.l, vol: b.v, vwap: b.vw ?? null };
   f.history = i + 1;
@@ -71,7 +72,7 @@ function computeAt(tk, i, ctx, cfg) {
     }
   }
   // 최초 돌파 감지와 종가 유지
-  if (!f.insufficient) {
+  if (!f.insufficient && !light) {
     for (let j = Math.max(W.rvolLookback + 1, i - 9); j <= i; j++) {
       const q = bars[j]; const lvl = Math.max(...bars.slice(j - W.resistanceLookback, j).map(x => x.h));
       const pdv = mean(bars.slice(j - W.rvolLookback, j).map(x => (x.vw || x.c) * x.v));
@@ -83,9 +84,9 @@ function computeAt(tk, i, ctx, cfg) {
     }
   }
   // 다음 저항(피벗 고점)
-  const piv = pivotHighs(bars, i, W.pivotLookback).concat(f.recentSurge ? [{ d: f.recentSurge.date, p: f.recentSurge.high, k: '최근 급등일 고점' }] : []).filter(p => p.p > b.c * 1.005).sort((x, y) => x.p - y.p);
+  const piv = light ? [] : pivotHighs(bars, i, W.pivotLookback).concat(f.recentSurge ? [{ d: f.recentSurge.date, p: f.recentSurge.high, k: '최근 급등일 고점' }] : []).filter(p => p.p > b.c * 1.005).sort((x, y) => x.p - y.p);
   if (piv.length) f.nextRes = { price: r4(piv[0].p), date: piv[0].d, basis: piv[0].k || `피벗 고점(${piv[0].d})` };
-  else if (f.atr14) f.nextRes = { price: r4(b.c + 2 * f.atr14), date: null, basis: '상단 매물 없음 · ATR×2 추정' };
+  else if (f.atr14 && !light) f.nextRes = { price: r4(b.c + 2 * f.atr14), date: null, basis: '상단 매물 없음 · ATR×2 추정' };
   // 시장·업종
   const ix = ctx.index[b.d], sx = ctx.sector[tk.meta.sector]?.[b.d];
   if (ix) { f.idxRet = ix.ret; f.idxAboveMA50 = ix.aboveMA50; f.excessIdx = f.ret1 != null ? r4(f.ret1 - ix.ret) : null; }
@@ -99,9 +100,11 @@ function computeAt(tk, i, ctx, cfg) {
     return { type: x.category, label: CAT_LABEL[x.category] || x.category, form: x.form, ts: x.ts, title: x.title, source: x.source, url: x.url || null, reactionTs: x.reactionTs || null, lagMin, recirculated: !!x.recirculated, rumor: !!x.rumor, polarity: POS.has(x.category) ? 1 : NEG.has(x.category) ? -1 : 0 };
   });
   f.filingsOk = tk.filingsOk !== false;
+  if (light) { f.dilution = []; f.name = tk.meta.name; f.sector = tk.meta.sector; return f; }
   // 실적 일정
   const ne = (tk.earnings?.dates || []).filter(d => d > b.d).sort()[0];
   if (ne) { f.nextEarnings = ne; f.earningsInDays = cal.tradingDaysBetween(b.d, ne); }
+  f.earningsKnown = tk.earnings?.known !== false;
   f.lastEarnings = (tk.earnings?.history || []).filter(e => e.date <= b.d).slice(-1)[0] || null;
   // 희석·재무
   const dil = tk.dilution || {}; const dd = [];

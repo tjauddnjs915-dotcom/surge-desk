@@ -12,10 +12,10 @@ function buildContext(data) {
 }
 
 // 전 종목·전 거래일 특징 (검증·유사 사례용). 각 날짜의 특징은 그날까지의 데이터만 사용.
-function allFeatures(data, ctx, cfg) {
+function allFeatures(data, ctx, cfg, opts = {}) {
   const out = {};
   for (const tk of Object.values(data.tickers)) {
-    out[tk.ticker] = tk.bars.map((b, i) => computeAt(tk, i, { ...ctx, day: b.d }, cfg));
+    out[tk.ticker] = tk.bars.map((b, i) => computeAt(tk, i, { ...ctx, day: b.d }, cfg, opts));
   }
   return out;
 }
