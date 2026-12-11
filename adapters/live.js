@@ -173,6 +173,25 @@ async function collect({ end, cfg, portfolio }) {
   const from = days[0]; const sector = {};
   for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, from, end));
   const index = toIdx(await etfBars('SPY', from, end));
+  cput('etf.json', { from, end, index, sector });
   return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : ''), secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
 }
-module.exports = { collect, DelayError, sicSector, CACHE };
+// 검증용: 캐시에 쌓인 일봉만으로 데이터 구성(공시·뉴스 없음). 유동성 낮은 종목은 제외해 메모리 절약
+async function loadCached({ minPrice = 2, minDollarVol = 1e6, minBars = 120 } = {}) {
+  const U = cget('universe.json'); if (!U) throw new Error('캐시에 universe.json 없음 — 일일 실행을 먼저 한 번 완료해야 함');
+  const gdir = cfile('grouped'); const months = fs.existsSync(gdir) ? fs.readdirSync(gdir).sort() : [];
+  const files = {}; for (const m of months) for (const f of fs.readdirSync(path.join(gdir, m))) files[f.slice(0, 10)] = path.join(gdir, m, f); // 같은 날짜는 최신 월 캐시 우선
+  const days = Object.keys(files).filter(d => cal.isTradingDay(d)).sort(); if (days.length < 150) throw new Error(`캐시 일봉 ${days.length}일 — 검증에 부족`);
+  const byT = new Map(U.map(u => [u.ticker, u])), bars = {};
+  for (const d of days) for (const [T, o, h, l, c, v, vw] of JSON.parse(fs.readFileSync(files[d]))) if (byT.has(T)) (bars[T] = bars[T] || []).push({ d, o, h, l, c, v, vw: vw ?? (h + l + c) / 3 });
+  const sec_ = cget('sectors.json') || {}, tickers = {};
+  for (const [T, B] of Object.entries(bars)) {
+    if (B.length < minBars) continue; const L = B.slice(-60); const dv = L.reduce((a, b) => a + b.c * b.v, 0) / L.length;
+    if (B[B.length - 1].c < minPrice || dv < minDollarVol) continue;
+    tickers[T] = { ticker: T, meta: { name: byT.get(T).name, sector: sec_[T]?.sector || '미분류', exchange: byT.get(T).exchange, type: 'CS', sharesOut: null }, bars: B, filings: [], quotes: {}, earnings: { dates: [], history: [], known: false }, dilution: null, sessions: {} };
+  }
+  let etf = cget('etf.json'); const end = days[days.length - 1];
+  if (!etf || etf.end < end || etf.from > days[0]) { const sector = {}; for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, days[0], end)); etf = { from: days[0], end, index: toIdx(await etfBars('SPY', days[0], end)), sector }; cput('etf.json', etf); }
+  return { meta: { source: `실데이터 캐시: Massive 그룹 일봉 ${days[0]}~${end} (공시·뉴스 없음, 상장폐지 종목 미포함)`, limits: '생존 편향: 현재 상장 종목만 포함' }, days, tickers, index: etf.index, indexName: 'SPY', sector: etf.sector, sectorEtf: SECTOR_ETF };
+}
+module.exports = { loadCached, collect, DelayError, sicSector, CACHE };

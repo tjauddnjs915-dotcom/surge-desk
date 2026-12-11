@@ -55,6 +55,33 @@ function computeAt(tk, i, ctx, cfg, opts = {}) {
     f.volContraction = r2(mean(bars.slice(i - W.rangeShort, i).map(x => x.v)) / mean(bars.slice(i - W.rangeLong, i - W.rangeShort).map(x => x.v)));
     f.squeeze = f.rangeRatio <= D.squeezeRangeRatioMax && f.volContraction <= D.squeezeVolRatioMax;
   }
+  // 매집 흔적(전일까지 20거래일, 오늘 제외): 가격은 박스권인데 거래량·자금 흐름은 매수 쪽으로 기우는 패턴
+  // 일봉만으로 본 '흔적'이며 실제 매수 주체(기관·세력)는 확인할 수 없음
+  const AW = D.accumWindow || 20;
+  if (i >= AW * 3 + 1) {
+    const S = bars.slice(i - AW, i), P = bars.slice(i - AW * 3, i - AW), avgV = mean(bars.slice(i - AW * 3, i).map(x => x.v));
+    let up = 0, dn = 0, mfv = 0, vs = 0, absorb = 0;
+    S.forEach((q, k) => { const pc = (k ? S[k - 1] : bars[i - AW - 1]).c, rt = q.c / pc - 1, rg = q.h - q.l, clv = rg > 0 ? (q.c - q.l) / rg : 0.5;
+      if (q.c > pc) up += q.v; else if (q.c < pc) dn += q.v;
+      mfv += (2 * clv - 1) * q.v; vs += q.v;
+      if (q.v >= 1.5 * avgV && Math.abs(rt) < 0.025 && clv >= 0.5) absorb++; });
+    let obv = 0; const obvs = []; for (let k = i - AW * 2; k < i; k++) { const q = bars[k], pc = bars[k - 1].c; obv += q.c > pc ? q.v : q.c < pc ? -q.v : 0; obvs.push(obv); }
+    const closes2 = bars.slice(i - AW * 2, i).map(x => x.c), lastC = bars[i - 1].c;
+    const hi = Math.max(...S.map(x => x.h)), lo = Math.min(...S.map(x => x.l));
+    const dvNow = mean(S.map(x => (x.vw || x.c) * x.v)), dvPrev = mean(P.map(x => (x.vw || x.c) * x.v));
+    const lowA = Math.min(...S.slice(AW / 2).map(x => x.l)), lowB = Math.min(...S.slice(0, AW / 2).map(x => x.l));
+    const a = { udvr: r2(up / (dn || 1)), cmf: r2(mfv / (vs || 1)), absorb, obvLead: obvs[obvs.length - 1] >= Math.max(...obvs) && lastC < 0.97 * Math.max(...closes2), higherLows: lowA > lowB * 1.01, dvRise: r2(dvNow / (dvPrev || 1)),
+      baseHigh: r4(hi), baseLow: r4(lo), baseWidth: r4((hi - lo) / lastC), baseRet: r4(lastC / bars[i - AW - 1].c - 1) };
+    a.flat = Math.abs(a.baseRet) <= (D.accumMaxBaseRet ?? 0.12) && a.baseWidth <= (D.accumMaxBaseWidth ?? 0.3);
+    const items = [];
+    if (a.udvr >= 1.4) items.push(`상승일 거래량이 하락일의 ${a.udvr}배`);
+    if (a.cmf >= 0.1) items.push(`자금 흐름(CMF) +${a.cmf} — 종가가 일중 상단에 몰림`);
+    if (a.obvLead) items.push('누적 거래량(OBV)이 가격보다 먼저 신고점');
+    if (absorb >= 2) items.push(`큰 거래량에도 가격이 버틴 날 ${absorb}일 (물량 흡수)`);
+    if (a.higherLows) items.push('저점이 점점 높아짐');
+    if (a.dvRise >= 1.3) items.push(`거래대금 바닥이 이전 대비 ${a.dvRise}배로 상승`);
+    a.items = items; a.score = items.length; f.accum = a;
+  }
   // 최근 급등일(후속 강세 판정용, 오늘 제외)
   for (let j = i - 1; j >= Math.max(W.rvolLookback + 1, i - D.followWindowDays); j--) {
     const q = bars[j], pq = bars[j - 1]; const pv = bars.slice(j - W.rvolLookback, j).map(x => x.v); const rv = q.v / mean(pv); const rt = q.c / pq.c - 1;

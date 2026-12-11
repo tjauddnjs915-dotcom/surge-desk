@@ -6,12 +6,17 @@ const Decide = require('../engine/decide');
 const L = require('./lib');
 const root = path.join(__dirname, '..');
 const base = JSON.parse(fs.readFileSync(path.join(root, 'config/default.json')));
-const data = require('../adapters/demo').generate({ end: '2026-12-10' });
+const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const ADAPTER = arg('adapter', 'demo');
+(async () => {
+const data = ADAPTER === 'cache' ? await require('../adapters/live').loadCached() : require('../adapters/demo').generate({ end: '2026-12-10' });
+const REAL = ADAPTER === 'cache';
+if (REAL) { base.features.catalyst = false; console.error(`[검증] 실데이터 ${Object.keys(data.tickers).length}종목 · ${data.days.length}거래일`); }
 const ctx = L.buildContext(data);
-const feats = L.allFeatures(data, ctx, base);
-const days = data.days, WARM = 70, LAST = days.length - 6, SPLIT = Math.floor(WARM + (LAST - WARM) * 0.6);
+const feats = L.allFeatures(data, ctx, base, REAL ? { light: true } : {});
+const days = data.days, WARM = REAL ? 65 : 70, LAST = days.length - 6, SPLIT = Math.floor(WARM + (LAST - WARM) * 0.6);
 const trainRange = [days[WARM], days[SPLIT - 1]], testRange = [days[SPLIT], days[LAST]];
-const FEATS = ['sectorRS', 'squeeze', 'holdQuality', 'catalyst', 'riskFilter', 'chaseFilter'];
+const FEATS = ['sectorRS', 'squeeze', 'accumulation', 'holdQuality', 'catalyst', 'riskFilter', 'chaseFilter'].filter(k => !(REAL && k === 'catalyst')); // 실데이터 캐시엔 공시·뉴스가 없어 재료 지표는 검증 불가
 const MANDATORY = new Set(['riskFilter', 'chaseFilter']); // 요구사항상 필수 규칙: 효과는 측정·표시하되 제거 대상 아님
 const clone = o => JSON.parse(JSON.stringify(o));
 const quant = L.quant, mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
@@ -64,7 +69,7 @@ function simulate(cfg, range) {
   const summ = A => ({ n: A.length, validRate: A.length ? A.filter(a => a.valid).length / A.length : null, r1: quant(A.map(a => a.r[0]).filter(x => x != null), 0.5), r3: quant(A.map(a => a.r[1]).filter(x => x != null), 0.5), r5: quant(A.map(a => a.r[2]).filter(x => x != null), 0.5), mae: quant(A.map(a => a.mae).filter(x => x != null), 0.5), mae10: quant(A.map(a => a.mae).filter(x => x != null), 0.1) });
   return {
     detect: { ...summ(alerts), episodes: eps.length, coverage: eps.length ? cov / eps.length : null, earlyRate: eps.length ? early / eps.length : null, meanLead: mean(leads) },
-    byCat: Object.fromEntries(['초기 신호', '당일 급등', '후속 강세 후보'].map(k => [k, summ(alerts.filter(a => a.cat === k))])),
+    byCat: Object.fromEntries(['매집 의심', '초기 신호', '당일 급등', '후속 강세 후보'].map(k => [k, summ(alerts.filter(a => a.cat === k))])),
     trade: { n: trades.length, avg: mean(trades.map(t => t.pnl)), win: trades.length ? trades.filter(t => t.pnl > 0).length / trades.length : null, mdd, maeAvg: mean(trades.map(t => t.mae)), maeWorst: trades.length ? Math.min(...trades.map(t => t.mae)) : null, exits: trades.reduce((o, t) => (o[t.how] = (o[t.how] || 0) + 1, o), {}) }
   };
 }
@@ -103,7 +108,32 @@ for (const k of FEATS) {
 const z = V.find(v => v.kind === 'z').test;
 keep.zscore = z.detect.coverage - full.detect.coverage >= 0.02 && z.detect.validRate >= full.detect.validRate - 0.01;
 why.zscore = keep.zscore ? `다른 지표가 놓친 급등 포착 +${((z.detect.coverage - full.detect.coverage) * 100).toFixed(0)}%p` : `추가 포착 ${((z.detect.coverage - full.detect.coverage) * 100).toFixed(1)}%p · 유효 비중 ${((z.detect.validRate - full.detect.validRate) * 100).toFixed(1)}%p — 기본 감지에서 제외 유지`;
+// 4) 매집 선행성: '매집 의심' 이후 H거래일 안에 급등(+20%/4일) 구간이 시작되는 비율 vs 같은 박스권 전체 · 전체 표본
+const epAt = {}; for (const ep of episodes) (epAt[ep.t] = epAt[ep.t] || []).push(ep.i);
+function accumStudy(range) {
+  const H = [10, 20], g = { 매집의심: [], 박스권전체: [], 전체: [] }, byScore = {};
+  for (const tk of Object.values(data.tickers)) {
+    const F = feats[tk.ticker], B = tk.bars, E = epAt[tk.ticker] || [];
+    for (let i = 65; i < B.length - 20; i++) {
+      const d = B[i].d; if (d < range[0] || d > range[1]) continue;
+      const f = F[i]; if (!f || f.insufficient || !f.accum || f.avgDollarVol20 < base.liquidity.minDollarVol) continue;
+      const hit = H.map(h => E.some(s => s > i && s <= i + h));
+      const fwd = Math.max(...B.slice(i + 1, i + 21).map(b => b.h)) / B[i].c - 1, dd = Math.min(...B.slice(i + 1, i + 21).map(b => b.l)) / B[i].c - 1;
+      const row = { hit, fwd, dd, t: tk.ticker };
+      g.전체.push(row);
+      if (f.accum.flat && !f.breakout) { g.박스권전체.push(row); (byScore[f.accum.score] = byScore[f.accum.score] || []).push(row); }
+      const e = Decide.classify(f, variant(allOn, tuned)); if (e.category === '매집 의심') g.매집의심.push(row);
+    }
+  }
+  const sm = A => ({ n: A.length, tickers: new Set(A.map(a => a.t)).size, surge10: A.length ? A.filter(a => a.hit[0]).length / A.length : null, surge20: A.length ? A.filter(a => a.hit[1]).length / A.length : null, fwdMax20Med: quant(A.map(a => a.fwd), 0.5), dd20Med: quant(A.map(a => a.dd), 0.5) });
+  const res = Object.fromEntries(Object.entries(g).map(([k, A]) => [k, sm(A)]));
+  res.lift20 = res.박스권전체.surge20 ? res.매집의심.surge20 / res.박스권전체.surge20 : null;
+  res.byScore = Object.fromEntries(Object.keys(byScore).sort().map(k => [k, sm(byScore[k])]));
+  return res;
+}
+const accum = { train: accumStudy(trainRange), test: accumStudy(testRange), def: "급등 = 시작일 전일 종가 대비 4거래일 뒤 +20% 이상. '매집 의심' 다음 날부터 10·20거래일 안에 급등이 시작된 비율을, 같은 기간 박스권(돌파 전) 종목 전체와 비교. 상승 배수(lift) > 1이면 매집 흔적이 급등을 앞서는 경향" };
 const out = {
+  accumulation: accum, real: REAL,
   dataset: data.meta.source, universe: Object.keys(data.tickers).length, delistedIncluded: Object.values(data.tickers).filter(t => t.meta.delisted).length,
   train: trainRange, test: testRange, tuned: { rvolMin: best.rv, maxExtensionPct: best.ext }, grid, episodes: episodes.length,
   mandatory: [...MANDATORY],
@@ -113,11 +143,31 @@ const out = {
   keep, why,
   caveat: '합성 데이터는 생성기에 심어 둔 패턴(변동성 축소 돌파의 후속 상승, 펌프 후 소멸 등)을 포함하므로 이 결과는 계산 경로·시점 분리·비용 반영이 올바른지 확인하는 용도일 뿐, 실제 시장에서의 지표 효과를 뜻하지 않는다. 실데이터로 같은 스크립트를 다시 돌려 채택 여부를 결정해야 한다.'
 };
-fs.mkdirSync(path.join(root, 'out'), { recursive: true });
-fs.writeFileSync(path.join(root, 'out/validation.json'), JSON.stringify(out, null, 1));
+fs.mkdirSync(path.join(root, 'out'), { recursive: true }); fs.mkdirSync(path.dirname(path.join(root, arg('out', 'out/validation.json'))), { recursive: true });
+fs.writeFileSync(path.join(root, arg('out', 'out/validation.json')), JSON.stringify(out, null, 1));
 // --apply: 실데이터 검증일 때만 기본 판정에 반영 (합성 데이터에서는 거부)
 if (process.argv.includes('--apply')) { if (/합성/.test(data.meta.source)) console.log('합성 데이터 결과는 기본 설정에 반영하지 않음'); else { const c = JSON.parse(fs.readFileSync(path.join(root, 'config/default.json'))); c.features = keep; fs.writeFileSync(path.join(root, 'config/default.json'), JSON.stringify(c, null, 2)); } }
+// 사람이 읽는 요약(Markdown)
+if (arg('md')) {
+  const P = x => x == null ? '—' : (x * 100).toFixed(1) + '%';
+  const A = accum.test, T = accum.train;
+  const L = [`# Surge Desk 검증 결과`, '', `- 데이터: ${data.meta.source}`, `- 종목 수: ${Object.keys(data.tickers).length} · 설정 기간 ${trainRange.join('~')} · 검증 기간 ${testRange.join('~')}`, `- 진입 규칙: ${out.rules.entry}`, '',
+    '## 1. 매집 흔적이 급등을 앞서는가', '', accum.def, '',
+    '| 구분 | 표본(종목·일) | 종목 수 | 10일 내 급등 | 20일 내 급등 | 20일 최고 수익 중앙값 | 20일 최저 하락 중앙값 |', '|---|---|---|---|---|---|---|',
+    ...['매집의심', '박스권전체', '전체'].map(k => `| ${k} (검증) | ${A[k].n} | ${A[k].tickers} | ${P(A[k].surge10)} | ${P(A[k].surge20)} | ${P(A[k].fwdMax20Med)} | ${P(A[k].dd20Med)} |`),
+    `| 매집의심 (설정) | ${T.매집의심.n} | ${T.매집의심.tickers} | ${P(T.매집의심.surge10)} | ${P(T.매집의심.surge20)} | ${P(T.매집의심.fwdMax20Med)} | ${P(T.매집의심.dd20Med)} |`, '',
+    `**상승 배수(20일, 검증 기간): ${A.lift20 == null ? '—' : A.lift20.toFixed(2) + '배'}** — 1보다 크면 매집 흔적이 있는 종목이 같은 박스권 종목보다 급등이 더 자주 나왔다는 뜻.`, '',
+    '흔적 점수별 20일 내 급등 비율(검증 기간, 박스권·돌파 전): ' + Object.entries(A.byScore).map(([k, v]) => `${k}점 ${P(v.surge20)} (n=${v.n})`).join(' · '), '',
+    '## 2. 지표 추가·제거 비교 (검증 기간)', '', '| 구성 | 알림 | 유효 비중 | 5일 수익 중앙값 | 급등 포착률 | 거래 | 평균 손익 | 최대 낙폭 |', '|---|---|---|---|---|---|---|---|',
+    ...V.map(v => { const t = v.test; return `| ${v.name} | ${t.detect.n} | ${P(t.detect.validRate)} | ${P(t.detect.r5)} | ${P(t.detect.coverage)} | ${t.trade.n} | ${P(t.trade.avg)} | ${P(t.trade.mdd)} |`; }), '',
+    '## 3. 기본값 채택 판단', '', ...Object.keys(keep).map(k => `- ${k}: ${keep[k] ? '유지' : '제외'} — ${why[k]}`), '',
+    '## 한계', '', `- ${data.meta.limits || ''}`, '- 일봉만 사용: 실제 매수 주체(기관·세력), 장중 체결·블록딜·다크풀은 확인할 수 없음. "매집 흔적"은 그런 매수와 같은 모양의 거래 패턴일 뿐임.', `- 기간이 ${data.days.length}거래일로 짧아 표본이 적은 칸은 우연일 수 있음 — 표본 수(n)를 함께 볼 것.`, REAL ? '- 공시·뉴스 이력이 캐시에 없어 재료 지표는 이 검증에서 빠짐.' : '- 합성 데이터: 계산 경로 점검용이며 실제 효과를 뜻하지 않음.'];
+  fs.writeFileSync(path.join(root, arg('md')), L.join('\n') + '\n');
+}
 const p = x => x == null ? '   —  ' : ((x * 100).toFixed(1) + '%').padStart(6);
 console.log(`train ${trainRange.join('~')} test ${testRange.join('~')} tuned rvol ${best.rv} ext ${best.ext} episodes ${episodes.length}`);
 for (const v of V) { const t = v.test; console.log(`${v.name.padEnd(26)} 알림${String(t.detect.n).padStart(5)} 유효${p(t.detect.validRate)} 5d${p(t.detect.r5)} MAE${p(t.detect.mae)} 포착${p(t.detect.coverage)} 조기${p(t.detect.earlyRate)} | 거래${String(t.trade.n).padStart(4)} 평균${p(t.trade.avg)} 승률${p(t.trade.win)} MDD${p(t.trade.mdd)} MAE${p(t.trade.maeAvg)}`); }
 console.log(keep, why);
+const A = accum.test; console.log('매집 선행성(검증 기간):', JSON.stringify({ 매집의심: A.매집의심, 박스권전체: A.박스권전체, lift20: A.lift20 }));
+console.log('흔적 점수별 20일 내 급등 비율:', Object.entries(A.byScore).map(([k, v]) => `${k}점 ${v.surge20 == null ? '—' : (v.surge20 * 100).toFixed(1) + '%'}(n=${v.n})`).join(' · '));
+})().catch(e => { console.error(e); process.exit(1); });

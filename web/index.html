@@ -182,7 +182,7 @@ function header() {
   $('#status').innerHTML = `<span class="pill ${cls}">${esc(st.label)}</span><span>미국 거래일 <b>${esc(snap.tradingDay)}</b></span><span>데이터 기준 <b>${esc(snap.meta.dataAsOf)}</b></span><span>지연 <b>${esc(snap.meta.delay)}</b></span><span>출처 <b>${esc(snap.meta.source)}</b></span><span>생성 ${esc(snap.generatedAt)} · ${esc(st.session)}</span>`;
   $('#alert').innerHTML = `<div class="alert${st.code === 'failed' ? ' bad' : ''}">${esc(st.message)}${snap.meta.providerNote ? ` <b>${esc(snap.meta.providerNote)} — 티커·회사명은 가상입니다.</b>` : ''}</div>`;
   const n = k => det.filter(r => r.e.category === k).length;
-  $('#figs').innerHTML = [[entry.length, '진입 검토'], [chg.length, '보유 판단 변경'], [n('초기 신호'), '초기 신호'], [n('당일 급등'), '당일 급등'], [n('후속 강세 후보'), '후속 강세 후보'], [ex.length, '제외·보류']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  $('#figs').innerHTML = [[entry.length, '진입 검토'], [chg.length, '보유 판단 변경'], [n('매집 의심'), '매집 의심'], [n('초기 신호'), '초기 신호'], [n('당일 급등'), '당일 급등'], [n('후속 강세 후보'), '후속 강세 후보'], [ex.length, '제외·보류']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   $('#scen').innerHTML = '<span>상태 재현(합성 데이터):</span>' + SCEN.map(([k, l]) => `<button type="button" data-s="${k}" aria-pressed="${k === scen}">${l}</button>`).join('');
 }
 
@@ -207,7 +207,7 @@ function board() {
   $('#boardList').innerHTML = `
   <div class="sec"><h2>보유 종목${stale}<small>매 거래일 평가 · 변경 먼저</small></h2>${tbl(held, '등록된 보유 종목 없음 — 보유·관심 종목 화면에서 추가')}</div>
   <div class="sec"><h2>신규 진입 검토${stale}</h2>${tbl(entry, `<b>오늘 진입 검토 후보 없음</b> — ${snap.status.code === 'zero' ? '포착 조건을 충족한 종목이 없습니다. 정상 결과입니다.' : '포착 종목은 있지만 추격 위험·손익비·이벤트 조건을 통과한 종목이 없습니다.'}`)}</div>
-  ${['초기 신호', '당일 급등', '후속 강세 후보'].map(k => `<div class="sec"><h2>${k}<small>${{ '초기 신호': '변동성 축소·거래량 증가 속 돌파', '당일 급등': `등락률 ${pct(cfg.detect.surgeRetMin, 0)} 이상 + 거래량 ${cfg.detect.rvolMin}배 이상`, '후속 강세 후보': `최근 ${cfg.detect.followWindowDays}일 내 급등 후 돌파 가격 유지` }[k]}</small></h2>${tbl(by(k), `${k} 없음`)}</div>`).join('')}
+  ${['매집 의심', '초기 신호', '당일 급등', '후속 강세 후보'].map(k => `<div class="sec"><h2>${k}<small>${{ '매집 의심': `돌파 전 박스권 매집 흔적 ${cfg.detect.accumMin}/6 이상 — 진입 신호 아님, 박스 상단 돌파 대기`, '초기 신호': '변동성 축소·거래량 증가 속 돌파', '당일 급등': `등락률 ${pct(cfg.detect.surgeRetMin, 0)} 이상 + 거래량 ${cfg.detect.rvolMin}배 이상`, '후속 강세 후보': `최근 ${cfg.detect.followWindowDays}일 내 급등 후 돌파 가격 유지` }[k]}</small></h2>${tbl(by(k), `${k} 없음`)}</div>`).join('')}
   <p class="note">진입 검토·제외 종목은 분류와 관계없이 해당 표에만 표시합니다.</p>
   <div class="sec"><h2>제외·판단 보류</h2>${tbl(ex, '제외 종목 없음')}</div>
   <div class="sec"><h2>관심 종목<small>포착되지 않은 종목</small></h2>${tbl(watch, '관심 종목이 모두 위에 표시되었거나 등록된 종목이 없습니다')}</div>`;
@@ -260,6 +260,7 @@ function detail() {
     ${e.triggers.length ? `<ul class="list">${e.triggers.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     <div class="kv" style="margin-top:10px"><div><span>종가</span><b>${px(f.close)}</b></div><div><span>등락률</span><b class="${f.ret1 >= 0 ? 'up' : 'dn'}">${pct(f.ret1)}</b></div><div><span>거래량 배수 (평균/중앙값)</span><b>${f.rvol ?? '—'} / ${f.rvolMed ?? '—'}배</b></div><div><span>거래대금</span><b>${big(f.dollarVol)}</b></div><div><span>시가 갭</span><b>${pct(f.gap)}</b></div><div><span>VWAP 대비</span><b>${pct(f.vwapPos)}</b></div><div><span>종가 위치(당일 범위)</span><b>${f.clv != null ? Math.round(f.clv * 100) + '%' : '—'}</b></div><div><span>지수 / 업종 대비</span><b>${pct(f.excessIdx)} / ${pct(f.excessSec)}</b></div><div><span>업종 내 순위 · 동반 상승</span><b>${f.sectorRank ? `${f.sectorRank}/${f.sectorN}` : '—'} · ${f.breadth != null ? Math.round(f.breadth * 100) + '%' : '—'}</b></div><div><span>업종 ETF(${esc(ss.sectorEtf?.[r.sector] || '—')})</span><b>${pct(f.secRet)}</b></div></div>
     ${f.firstBreakout ? `<p class="note">최초 돌파 감지 ${esc(f.firstBreakout.detectedAt)} · 돌파 가격 ${px(f.firstBreakout.price)} · 종가 유지 ${f.firstBreakout.closeHeld ? '예' : '아니오'}${f.squeeze ? ` · 변동성 축소(범위 ${f.rangeRatio}배, 거래량 ${f.volContraction}배)` : ''}${f.pullback ? ` · 눌림: ${esc(f.pullback)}` : ''}</p>` : ''}
+    ${f.accum ? `<p class="note">매집 흔적 ${f.accum.score}/6 (직전 20거래일, 오늘 제외) · 박스 ${px(f.accum.baseLow)}–${px(f.accum.baseHigh)} · 등락 ${pct(f.accum.baseRet)}${f.accum.flat ? '' : ' · 박스권 아님'}${f.accum.items.length ? ' — ' + esc(f.accum.items.join(' · ')) : ''}. 일봉 패턴일 뿐 실제 매수 주체는 확인 불가.</p>` : ''}
     <div class="fig"><svg id="chart" role="img" aria-label="최근 20거래일 가격과 거래량"></svg></div>
     <p class="note">최근 20거래일 일봉 · 아래는 거래량(점선: 20일 평균) · 음영: 진입 검토 가격대</p>
     ${sess}
@@ -280,13 +281,13 @@ function portfolioView() {
 }
 
 const CFG_UI = [
-  ['포착(거래량 이상감지)', [['detect.rvolMin', '거래량 감지 배수', '직전 20거래일 평균 대비(기준일 제외)'], ['detect.surgeRetMin', '당일 급등 등락률', '소수(0.08 = 8%)'], ['detect.earlyRetMax', '초기 신호 최대 등락률', '이보다 크면 당일 급등'], ['detect.breakoutDollarVolMult', '돌파 거래대금 배수', ''], ['detect.followWindowDays', '후속 강세 확인 기간(일)', ''], ['detect.followRetMin', '후속 강세 허용 하락', '소수'], ['detect.squeezeRangeRatioMax', '변동성 축소: 범위 비율', '10일 범위 / 60일 중앙값'], ['detect.squeezeVolRatioMax', '변동성 축소: 거래량 비율', '10일 / 이전 50일']]],
+  ['포착(거래량 이상감지)', [['detect.rvolMin', '거래량 감지 배수', '직전 20거래일 평균 대비(기준일 제외)'], ['detect.surgeRetMin', '당일 급등 등락률', '소수(0.08 = 8%)'], ['detect.earlyRetMax', '초기 신호 최대 등락률', '이보다 크면 당일 급등'], ['detect.breakoutDollarVolMult', '돌파 거래대금 배수', ''], ['detect.followWindowDays', '후속 강세 확인 기간(일)', ''], ['detect.followRetMin', '후속 강세 허용 하락', '소수'], ['detect.squeezeRangeRatioMax', '변동성 축소: 범위 비율', '10일 범위 / 60일 중앙값'], ['detect.squeezeVolRatioMax', '변동성 축소: 거래량 비율', '10일 / 이전 50일'], ['detect.accumMin', '매집 의심: 최소 흔적 수', '6개 중(상승일 거래량 우위·자금 흐름·OBV 선행·물량 흡수·저점 상승·거래대금 바닥 상승)'], ['detect.accumMaxBaseRet', '매집 의심: 박스권 최대 등락', '20일간, 소수(0.12 = 12%)'], ['detect.accumMaxBaseWidth', '매집 의심: 박스 최대 폭', '고가-저가 / 종가, 소수']]],
   ['체결 가능성', [['liquidity.minDollarVol', '최소 20일 평균 거래대금($)', '미달 시 매매 후보 제외'], ['liquidity.maxSpreadPct', '최대 호가 스프레드(%)', '없으면 미확인'], ['liquidity.minRegularDollarVolAfterPremarket', '장전 급등 후 정규장 최소 거래대금($)', ''], ['universe.minPrice', '최소 주가($)', '']]],
   ['진입 가격 검토', [['entry.maxExtensionPct', '돌파 기준 최대 이격(%)', '초과 시 관망(추격 위험)'], ['entry.entryZonePct', '진입 검토 구간 폭(%)', '돌파 가격부터'], ['entry.invalidationBufferPct', '무효화 여유(%)', '돌파 가격 아래'], ['entry.minRewardRisk', '최소 손익비', '다음 저항까지 / 무효화까지'], ['entry.earningsBlackoutDays', '실적 발표 회피(거래일)', '']]],
   ['보유 종목', [['holding.trimExtensionOverMA20Pct', '20일선 대비 과열(%)', '비중 축소 검토'], ['holding.earningsWarnDays', '실적 경고(거래일)', '비중 축소 검토'], ['holding.sellBreakRvol', '이탈 거래량 배수', '매도 검토']]],
   ['종합 판정', [['decision.minPillarScoreForEntry', '진입 근거 합계 기준', '전체 지표 사용 시'], ['decision.conflictHigh', '충돌 판정 상단', ''], ['decision.conflictLow', '충돌 판정 하단', ''], ['decision.maxMissingPillars', '허용 누락 근거 수', '초과 시 판단 보류'], ['analog.minSamples', '유사 사례 최소 표본', '미만이면 참고 수준']]],
 ];
-const FEAT_UI = [['sectorRS', '시장·업종 대비 강도'], ['squeeze', '변동성 축소 후 돌파'], ['holdQuality', '급등의 유지력'], ['catalyst', '재료와 가격 반응'], ['riskFilter', '체결·희석·일정 위험 (필수)'], ['chaseFilter', '추격 진입 여부 (필수)'], ['zscore', '거래량 Z-score (보조 후보)']];
+const FEAT_UI = [['sectorRS', '시장·업종 대비 강도'], ['squeeze', '변동성 축소 후 돌파'], ['accumulation', '매집 흔적(돌파 전 감시·돌파 시 가점)'], ['holdQuality', '급등의 유지력'], ['catalyst', '재료와 가격 반응'], ['riskFilter', '체결·희석·일정 위험 (필수)'], ['chaseFilter', '추격 진입 여부 (필수)'], ['zscore', '거래량 Z-score (보조 후보)']];
 const getp = (o, p) => p.split('.').reduce((a, k) => a?.[k], o), setp = (o, p, v) => { const k = p.split('.'); const last = k.pop(); k.reduce((a, x) => a[x], o)[last] = v; };
 function cfgView() {
   $('#cfgForm').innerHTML = CFG_UI.map(([t, items]) => `<div class="card"><h3>${t}</h3>${items.map(([p, l, h]) => `<label class="f"><span>${l}${h ? `<small>${h}</small>` : ''}</span><input type="number" step="any" id="c-${p.replace('.', '-')}" data-p="${p}" value="${esc(getp(cfg, p))}"></label>`).join('')}</div>`).join('')
@@ -299,7 +300,11 @@ function validationView() {
   const v = val, row = x => { const t = x.test; return `<tr><td>${esc(x.name)}</td><td class="n">${t.detect.n}</td><td class="n">${pct(t.detect.validRate)}</td><td class="n">${pct(t.detect.r1)}</td><td class="n">${pct(t.detect.r3)}</td><td class="n">${pct(t.detect.r5)}</td><td class="n">${pct(t.detect.mae)}</td><td class="n">${pct(t.detect.coverage, 0)}</td><td class="n">${t.detect.meanLead == null ? '—' : t.detect.meanLead.toFixed(1)}</td><td class="n">${t.trade.n}</td><td class="n">${pct(t.trade.avg, 2)}</td><td class="n">${pct(t.trade.mdd)}</td><td class="n">${pct(t.trade.maeAvg)}</td></tr>`; };
   const full = v.variants.find(x => x.kind === 'full');
   $('#valBox').innerHTML = `<div class="sec"><h2>지표 효과 검증 <small>설정 ${esc(v.train.join(' ~ '))} → 검증 ${esc(v.test.join(' ~ '))} (시간순 분할)</small></h2>
-  <div class="empty" style="border-left:4px solid var(--coral)"><b>합성 데이터 결과입니다.</b> ${esc(v.caveat)}</div>
+  ${v.real ? `<div class="empty"><b>실데이터 결과</b> — ${esc(v.dataset)}</div>` : `<div class="empty" style="border-left:4px solid var(--coral)"><b>합성 데이터 결과입니다.</b> ${esc(v.caveat)}</div>`}
+  ${v.accumulation ? (() => { const A = v.accumulation.test, r = (k, x) => `<tr><td>${k}</td><td class="n">${x.n}</td><td class="n">${x.tickers}</td><td class="n">${pct(x.surge10)}</td><td class="n">${pct(x.surge20)}</td><td class="n">${pct(x.fwdMax20Med)}</td><td class="n">${pct(x.dd20Med)}</td></tr>`;
+    return `<div class="card" style="margin-bottom:14px"><h3>매집 흔적이 급등을 앞서는가 <span>검증 기간 · 20일 상승 배수 ${A.lift20 == null ? '—' : A.lift20.toFixed(2) + '배'}</span></h3><p class="note">${esc(v.accumulation.def)}</p>
+    <div class="scroll"><table><thead><tr><th>구분</th><th class="n">표본</th><th class="n">종목</th><th class="n">10일 내 급등</th><th class="n">20일 내 급등</th><th class="n">20일 최고 수익</th><th class="n">20일 최저</th></tr></thead><tbody>${r('매집 의심', A.매집의심)}${r('박스권 전체(비교)', A.박스권전체)}${r('전체 표본', A.전체)}</tbody></table></div>
+    <p class="note">흔적 점수별 20일 내 급등 비율: ${Object.entries(A.byScore).map(([k, x]) => `${k}점 ${pct(x.surge20)} (n=${x.n})`).join(' · ')}</p></div>`; })() : ''}
   <p class="note">설정 기간에서 고른 값: 거래량 ${v.tuned.rvolMin}배 · 최대 이격 ${v.tuned.maxExtensionPct}% (검증 기간에는 고정). 표본 ${v.universe}종목, 상장폐지 ${v.delistedIncluded}종목 포함. ${esc(v.episodeDef)}.</p>
   <div class="scroll"><table><thead><tr><th>구성 (검증 기간)</th><th class="n">알림</th><th class="n">유효 포착</th><th class="n">1일</th><th class="n">3일</th><th class="n">5일</th><th class="n">하방 폭</th><th class="n">급등 포착률</th><th class="n">포착 시차</th><th class="n">거래</th><th class="n">평균 손익</th><th class="n">최대 낙폭</th><th class="n">최대 불리</th></tr></thead><tbody>${v.variants.map(row).join('')}</tbody></table></div>
   <p class="note">수익률은 진입가 대비 중앙값. 포착 시차: 급등 시작일 기준 며칠 앞서 처음 포착했는지(양수 = 먼저). 거래: 진입 검토 판정만 체결.</p></div>

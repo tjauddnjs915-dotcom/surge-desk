@@ -17,19 +17,27 @@
     const sectorWide = F.sectorRS && f.excessSec != null && f.excessSec <= 0 && f.ret1 > 0;
     if (f.rvol >= D.rvolMin) out.triggers.push(`거래량 ${f.rvol}배 (20일 평균 대비, 기준 ${D.rvolMin}배)`);
     else if (F.zscore && f.volZ >= 3) out.triggers.push(`거래량 Z ${f.volZ} (보조 지표)`);
+    const accOk = !!(F.accumulation && f.accum && f.accum.flat && f.accum.score >= (D.accumMin || 4));
     const fading = F.holdQuality && f.clv < 0.3 && f.fadeFromHigh <= -0.08;
     if (volHit && f.ret1 >= D.surgeRetMin && fading) { out.faded = true; out.triggers.push(`급등 후 고점 대비 ${pct(f.fadeFromHigh)} 밀림 — 유지력 부족으로 포착 제외`); return out; }
     if (volHit && f.ret1 >= D.surgeRetMin && !sectorWide) { out.category = '당일 급등'; out.triggers.push(`등락률 ${pct(f.ret1)} (기준 ${pct(D.surgeRetMin, 0)})`); }
     else if (f.recentSurge && f.ret1 >= D.followRetMin && f.close >= f.recentSurge.level && (!F.holdQuality || f.pullback !== '거래량 증가 속 이탈')) {
       out.category = '후속 강세 후보'; out.triggers.push(`${f.recentSurge.daysAgo}거래일 전 급등(${pct(f.recentSurge.ret)}, ${f.recentSurge.rvol}배) 후 돌파 가격 ${px(f.recentSurge.level)} 유지`);
       if (f.pullback) out.triggers.push(`눌림 성격: ${f.pullback}`);
-    } else if (!sectorWide && (volHit || (F.squeeze && f.squeeze && f.rvol >= D.rvolMin * 0.75)) && f.breakout && f.ret1 > 0 && f.ret1 < D.earlyRetMax) {
+    } else if (!sectorWide && (volHit || ((F.squeeze && f.squeeze || accOk) && f.rvol >= D.rvolMin * 0.75)) && f.breakout && f.ret1 > 0 && f.ret1 < D.earlyRetMax) {
       // 변동성 축소 사용 시: 축소 후 돌파는 거래량 기준의 75%에서도 초기 신호로 포착(더 이른 포착 목적)
       if (volHit || f.dvMult >= D.breakoutDollarVolMult) {
         out.category = '초기 신호'; out.triggers.push(`20일 저항 ${px(f.resistance)} 돌파 (${pct(f.breakoutPct)})`);
+        if (accOk) out.triggers.push(`매집 흔적 ${f.accum.score}/6 이후 박스 돌파 — ${f.accum.items.slice(0, 2).join(', ')}`);
         if (F.squeeze && f.squeeze) out.triggers.push(`변동성 축소 후 돌파 (범위 ${f.rangeRatio}배 · 거래량 ${f.volContraction}배)`);
         out.triggers.push(`거래대금 ${f.dvMult}배`);
       }
+    }
+    if (out.category === '당일 급등' && accOk) out.triggers.push(`매집 흔적 ${f.accum.score}/6 이후 급등`);
+    // 매집 의심: 아직 돌파 전. 박스권 안에서 매집 흔적이 쌓인 상태 → 진입 신호가 아니라 '돌파 대기' 감시
+    if (!out.category && accOk && !f.breakout && f.ret1 < D.earlyRetMax && f.close <= f.accum.baseHigh) {
+      out.category = '매집 의심'; out.triggers.push(`최근 ${D.accumWindow || 20}거래일 박스권(${px(f.accum.baseLow)}–${px(f.accum.baseHigh)}, 등락 ${pct(f.accum.baseRet)})에서 매집 흔적 ${f.accum.score}/6`);
+      out.triggers.push(...f.accum.items);
     }
     // 비교 기준(모든 보조 기능 끔): 20일 평균 대비 거래량 급증 + 가격 돌파
     const allOff = !Object.keys(F).some(k => F[k]);
@@ -42,7 +50,7 @@
     const n = (x, lo, hi) => x == null ? 0 : clamp((x - lo) / (hi - lo), 0, 1);
     // 같은 움직임에서 파생된 지표는 계열 안에서 최대값만 사용(중복 가산 방지)
     const vol = Math.max(n(f.rvol, 1, 5), n(f.rvolMed, 1, 6), c.features.zscore ? n(f.volZ, 1, 4) : 0, n(f.dvMult, 1, 5));
-    const price = Math.max(n(f.ret1, 0, 0.2), f.breakout ? 0.5 + (f.squeeze && c.features.squeeze ? 0.3 : 0) : 0, f.recentSurge?.heldLevel ? 0.5 : 0);
+    const price = Math.max(n(f.ret1, 0, 0.2), f.breakout ? 0.5 + ((f.squeeze && c.features.squeeze) || (c.features.accumulation && f.accum?.flat && f.accum.score >= (c.detect.accumMin || 4)) ? 0.3 : 0) : 0, c.features.accumulation && f.accum?.flat ? n(f.accum.score, 2, 6) * 0.6 : 0, f.recentSurge?.heldLevel ? 0.5 : 0);
     const rs = c.features.sectorRS ? Math.max(n(f.excessSec, 0, 0.12), n(f.excessIdx, 0, 0.12), f.sectorRank && f.sectorN ? 1 - (f.sectorRank - 1) / f.sectorN : 0) : 0;
     const cat = c.features.catalyst ? (f.catalysts.some(x => x.polarity > 0 && !x.rumor && !x.recirculated) ? 1 : f.catalysts.length ? 0.3 : 0) : 0;
     const fam = { 거래량: vol, 가격: price, 상대강도: rs, 재료: cat };
@@ -70,7 +78,8 @@
       const lvl = f.recentSurge?.level ?? (f.breakout ? f.resistance : null);
       if (f.breakout) { s += 1; w.push(`20일 저항 돌파`); }
       else if (f.recentSurge?.heldLevel) { s += 1; w.push(`돌파 가격 ${px(f.recentSurge.level)} 유지`); }
-      if (F.squeeze && f.squeeze && f.breakout) { s += 1; w.push('변동성 축소 후 돌파'); }
+      const accB = F.accumulation && f.accum?.flat && f.accum.score >= (c.detect.accumMin || 4);
+      if (f.breakout && ((F.squeeze && f.squeeze) || accB)) { s += 1; w.push(accB ? `매집 흔적 ${f.accum.score}/6 후 돌파` : '변동성 축소 후 돌파'); }
       if (F.holdQuality) {
         if (f.clv >= 0.7 && (f.vwapPos == null || f.vwapPos > 0)) { s += 1; w.push(`종가 위치 상단 ${Math.round(f.clv * 100)}%, VWAP 위`); }
         else if (f.clv <= 0.3 || f.fadeFromHigh <= -0.08) { s -= 1; w.push(`고점 대비 ${pct(f.fadeFromHigh)} 밀림, 종가 위치 ${Math.round(f.clv * 100)}%`); }
@@ -137,7 +146,7 @@
     return lv;
   }
 
-  function maxAch(F) { return 1 + (F.sectorRS ? 3 : 0) + (F.squeeze ? 1 : 0) + (F.holdQuality ? 2 : 0) + (F.catalyst ? 2 : 0) + (F.riskFilter ? 1 : 0); }
+  function maxAch(F) { return 1 + (F.sectorRS ? 3 : 0) + (F.squeeze || F.accumulation ? 1 : 0) + (F.holdQuality ? 2 : 0) + (F.catalyst ? 2 : 0) + (F.riskFilter ? 1 : 0); }
 
   function evaluate(f, c, held) {
     const cls = classify(f, c), st = strength(f, c), pl = pillars(f, c, held), ex = exclusion(f, c), lv = levels(f, c, held);
@@ -163,6 +172,7 @@
       if (pl.price.s == null || missing.length > c.decision.maxMissingPillars) { verdict = '판단 보류'; reason = `핵심 데이터 부족 — ${missing.map(k => PLABEL[k]).join('·')}`; }
       else if (ex) { verdict = '관망'; reason = `매매 후보 제외 — ${ex}`; }
       else if (!cls.category) { verdict = '관망'; reason = '포착 조건 미충족'; }
+      else if (cls.category === '매집 의심') { verdict = '관망'; reason = `돌파 전 — 기준가 ${px(f.accum.baseHigh)} 돌파와 거래량 확인 전까지 진입 아님`; }
       else if (conflict) { verdict = '판단 보류'; reason = `근거 충돌 — ${P.filter(k => pl[k].s >= 2).map(k => PLABEL[k]).join(', ')} 강세 vs ${P.filter(k => pl[k].s <= -2).map(k => PLABEL[k]).join(', ')} 약세`; }
       else if (c.features.chaseFilter && lv.ext != null && lv.ext * 100 > c.entry.maxExtensionPct) { verdict = '관망'; reason = `현재가는 돌파 구간에서 ${pct(lv.ext)} 벌어져 손익비가 낮음`; }
       else if (c.features.chaseFilter && (lv.rr == null || lv.rr < c.entry.minRewardRisk)) { verdict = '관망'; reason = lv.rr == null ? '무효화·저항 가격 산출 불가' : `손익비 ${lv.rr.toFixed(1)} : 1로 기준 미달`; }
@@ -188,6 +198,13 @@
 
   function nextConditions(e, f, c, held) {
     const lv = e.levels, out = [];
+    if (!held && e.category === '매집 의심') {
+      out.push({ k: '초기 신호 전환', t: `종가 > ${px(f.accum.baseHigh)} (박스 상단) + 거래량 ${(c.detect.rvolMin * 0.75).toFixed(1)}배 이상` });
+      out.push({ k: '매집 판단 무효화', t: `종가 < ${px(f.accum.baseLow)} (박스 하단 이탈) 또는 큰 거래량 동반 하락` });
+      out.push({ k: '흔적 유지 확인', t: `매일 흔적 점수 ${f.accum.score}/6 유지·상승 여부 (기준 ${c.detect.accumMin || 4})` });
+      if (f.nextEarnings) out.push({ k: '다음 실적', t: `${f.nextEarnings} (D-${f.earningsInDays})` });
+      return out;
+    }
     if (!held) {
       if (lv.entryLo) out.push({ k: '진입 검토 가격대', t: `${px(lv.entryLo)} – ${px(lv.entryHi)} (돌파 가격 재확인)` });
       if (lv.invalid) out.push({ k: '판단 무효화', t: `종가 ${px(lv.invalid)} 하회 또는 거래량 증가 속 돌파 가격 이탈` });
@@ -206,8 +223,8 @@
   function summaryLine(e, f) {
     const fw = e.pillars.fund.why || '';
     const mat = fw && fw !== '재료 미확인' && fw !== '비활성' ? fw.split(' · ')[0].replace(/\s*\(.*?\)\s*$/, '').replace(/^(출처 불명 루머|기존 뉴스 재유통): .*/, '$1') + ', ' : '';
-    const why = e.category ? `${mat}${f.rvol != null ? `거래량 ${f.rvol.toFixed(1)}배로` : `거래 이력 ${f.history}일 상태에서`} ${e.category} 포착. ` : '';
-    const tail = e.excluded ? '거래 재개·유동성 확인 후 재평가.' : { '진입 검토': `${px(e.levels.entryLo)}–${px(e.levels.entryHi)} 구간, 무효화 ${px(e.levels.invalid)} 기준으로 검토.`, '관망': e.category && e.levels.entryLo ? '돌파 구간 재확인 후 재평가.' : '포착 조건 충족 시 재평가.', '판단 보류': '데이터·근거 확인 후 재평가.', '보유': '조건 유지 시 보유.', '비중 축소 검토': '이벤트·과열 해소 여부 확인.', '매도 검토': '반등 시 무효화 가격 회복 여부 확인.' }[e.verdict];
+    const why = e.category === '매집 의심' ? `${mat}박스권 매집 흔적 ${f.accum.score}/6로 매집 의심 포착. ` : e.category ? `${mat}${f.rvol != null ? `거래량 ${f.rvol.toFixed(1)}배로` : `거래 이력 ${f.history}일 상태에서`} ${e.category} 포착. ` : '';
+    const tail = e.excluded ? '거래 재개·유동성 확인 후 재평가.' : { '진입 검토': `${px(e.levels.entryLo)}–${px(e.levels.entryHi)} 구간, 무효화 ${px(e.levels.invalid)} 기준으로 검토.`, '관망': e.category === '매집 의심' ? `박스 상단 ${px(f.accum.baseHigh)} 돌파 시 재평가.` : e.category && e.levels.entryLo ? '돌파 구간 재확인 후 재평가.' : '포착 조건 충족 시 재평가.', '판단 보류': '데이터·근거 확인 후 재평가.', '보유': '조건 유지 시 보유.', '비중 축소 검토': '이벤트·과열 해소 여부 확인.', '매도 검토': '반등 시 무효화 가격 회복 여부 확인.' }[e.verdict];
     return `${e.verdict} — ${why}${e.reason}. ${tail}`;
   }
 

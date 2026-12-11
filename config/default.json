@@ -12,6 +12,10 @@
     "rvolMin": 2.0,
     "surgeRetMin": 0.08,
     "earlyRetMax": 0.08,
+    "accumMin": 4,
+    "accumWindow": 20,
+    "accumMaxBaseRet": 0.12,
+    "accumMaxBaseWidth": 0.3,
     "squeezeRangeRatioMax": 0.75,
     "squeezeVolRatioMax": 0.85,
     "breakoutDollarVolMult": 1.5,
@@ -35,5 +39,5 @@
   "decision": { "minPillarScoreForEntry": 3, "conflictHigh": 2, "conflictLow": -2, "maxMissingPillars": 1 },
   "analog": { "minSamples": 20 },
   "costs": { "commissionBps": 1, "slippageBpsLiquid": 5, "slippageBpsIlliquid": 25, "illiquidDollarVol": 20000000 },
-  "features": { "sectorRS": true, "squeeze": true, "holdQuality": true, "catalyst": true, "riskFilter": true, "chaseFilter": true, "zscore": false }
+  "features": { "sectorRS": true, "squeeze": true, "accumulation": true, "holdQuality": true, "catalyst": true, "riskFilter": true, "chaseFilter": true, "zscore": false }
 }

@@ -1,0 +1,40 @@
+# 실데이터 검증: 일일 실행이 쌓아 둔 일봉 캐시로 백테스트(매집 선행성 포함)를 돌려 reports/validation.md에 기록
+# 수동 실행: Actions 탭 → surge-desk-validate → Run workflow. 매주 토요일 자동 실행.
+name: surge-desk-validate
+on:
+  schedule:
+    - cron: '17 14 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: surge-desk
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-validate-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 백테스트(실데이터 캐시)
+        run: node pipeline/backtest.js --adapter cache --out reports/validation.json --md reports/validation.md
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}   # 지수·업종 ETF 일봉이 캐시에 없을 때만 사용
+          POLYGON_RATE_PER_MIN: '5'
+          NODE_OPTIONS: --max-old-space-size=12000
+      - name: 결과 커밋
+        run: |
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/validation.json reports/validation.md
+          git diff --cached --quiet && exit 0
+          git commit -m "검증 결과 갱신 (실데이터)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done

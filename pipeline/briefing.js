@@ -1,10 +1,14 @@
 // Muse용 일일 요약: 자바스크립트 없이 읽히는 정적 HTML (텍스트 + 표)
 'use strict';
+// 매집 의심은 대형 유니버스에서 많이 나올 수 있어 신호 강도 상위만 표시
+const ACC_MAX = 15;
+const accNote = (A, md) => { const t = `박스권에서 거래량·자금 흐름이 매수 쪽으로 기운 흔적(6개 중 4개 이상). 박스 상단 돌파 + 거래량 확인 시 초기 신호로 넘어감.${A.length > ACC_MAX ? ` 전체 ${A.length}종목 중 상위 ${ACC_MAX}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
 const D = require('../engine/decide');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const RISK_ORDER = ['거래정지', '희석', '추격 위험', '임박한 실적', '근거 충돌', '재료 신뢰도', '유지력', '손익비', '데이터 부족'];
 
 function strongest(e) {
+  if (e.category === '매집 의심') return e.triggers.slice(1, 3).join(' · ') || e.triggers[0];
   const ks = ['price', 'fund', 'market', 'risk'].filter(k => e.pillars[k].s != null && e.pillars[k].s > 0).sort((a, b) => e.pillars[b].s - e.pillars[a].s);
   if (!ks.length) return e.triggers[0] || '뚜렷한 우호 근거 없음';
   return `${D.PLABEL[ks[0]]} +${e.pillars[ks[0]].s}: ${e.pillars[ks[0]].why.split(' · ')[0]}`;
@@ -13,13 +17,14 @@ function biggestRisk(e) {
   if (e.conflict) return e.reason.replace(/^근거 충돌 — /, '근거 충돌: ');
   if (e.excluded) return `제외: ${e.excluded}`;
   if (e.held && e.verdict !== '보유') return e.reason;
-  const c = [...e.contra].sort((a, b) => RISK_ORDER.indexOf(a.k) - RISK_ORDER.indexOf(b.k))[0];
+  const c = [...e.contra].filter(x => e.category !== '매집 의심' || !['손익비', '추격 위험', '유지력'].includes(x.k)).sort((a, b) => RISK_ORDER.indexOf(a.k) - RISK_ORDER.indexOf(b.k))[0];
   if (e.held && !c) return e.reason;
-  return c ? `${c.k}: ${c.t}` : '특이 위험 없음';
+  return c ? `${c.k}: ${c.t}` : e.category === '매집 의심' ? '돌파 실패·박스 하단 이탈 가능 (일봉 흔적만으로는 매수 주체 확인 불가)' : '특이 위험 없음';
 }
 function nextCheck(e) {
   const g = k => (e.next.find(x => x.k === k) || {}).t;
   if (e.held) return e.verdict === '보유' ? `축소 전환: ${g('비중 축소 검토로 전환')}` : `매도 전환: ${g('매도 검토로 전환')} / 유지 조건: ${g('보유 유지')}`;
+  if (e.category === '매집 의심' && !e.excluded) return `${g('초기 신호 전환')} → 초기 신호 / 무효화: ${g('매집 판단 무효화')}`;
   if (e.verdict === '진입 검토') return `진입 ${g('진입 검토 가격대')} · 무효화 ${g('판단 무효화')}`;
   if (e.excluded) return '거래 재개·유동성 기준 충족 여부';
   if (e.verdict === '판단 보류') return e.missing.length ? '누락 데이터 수집 후 재평가' : '충돌 근거(공시·희석) 수동 확인';
@@ -48,7 +53,7 @@ function renderBriefing(snap, { redactHoldings }) {
   const stale = st.code !== 'ok' && st.code !== 'zero';
   const plain = [
     `상태: ${st.label}`, `미국 거래일: ${snap.tradingDay}`, `보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'}`, `신규 진입 검토 ${entry.length}건`,
-    `초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}`];
+    `매집 의심 ${cat('매집 의심').length} · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}`];
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Surge Desk 일일 브리핑</title>
@@ -82,10 +87,11 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;v
 ${redactHoldings ? `<p class="empty">공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료).</p>` : table(holdChanged, meta, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `<p class="note">판단 유지: ${holdSame.map(r => esc(`${r.t} ${r.e.verdict}`)).join(' · ')}</p>` : '')}
 <h2>2. 신규 진입 검토</h2>
 ${table(entry, meta, '오늘 진입 검토 후보 없음')}
-<h2>3. 초기 신호</h2>${table(cat('초기 신호'), meta, '초기 신호 없음')}
-<h2>4. 당일 급등</h2>${table(cat('당일 급등'), meta, '당일 급등 없음')}
-<h2>5. 후속 강세 후보</h2>${table(cat('후속 강세 후보'), meta, '후속 강세 후보 없음')}
-<h2>6. 주요 제외 종목</h2>${table(excl, meta, '제외 종목 없음')}
+<h2>3. 매집 의심 (돌파 전 — 진입 신호 아님)</h2>${accNote(cat('매집 의심'))}${table(cat('매집 의심').slice(0, ACC_MAX), meta, '매집 의심 없음')}
+<h2>4. 초기 신호</h2>${table(cat('초기 신호'), meta, '초기 신호 없음')}
+<h2>5. 당일 급등</h2>${table(cat('당일 급등'), meta, '당일 급등 없음')}
+<h2>6. 후속 강세 후보</h2>${table(cat('후속 강세 후보'), meta, '후속 강세 후보 없음')}
+<h2>7. 주요 제외 종목</h2>${table(excl, meta, '제외 종목 없음')}
 <p class="note">판정은 매수·매도 권유가 아니라 사전에 정한 조건의 점검 결과입니다. 기준값과 검증 결과는 대시보드 설정·검증 화면에서 확인합니다.</p>
 </main></body></html>`;
 }
@@ -118,7 +124,7 @@ function renderMarkdown(snap, { redactHoldings }) {
 | 생성 시각 | ${cell(snap.generatedAt)} |
 | 감시 범위 | 미국 거래소 보통주 ${meta.universeN}종목 (ETF·ETN·ADR·우선주·워런트·OTC 제외) |
 ${meta.limits ? `| 데이터 한계 | ${cell(meta.limits)} |\n` : ''}
-**요약:** 보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'} · 신규 진입 검토 ${entry.length}건 · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}
+**요약:** 보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'} · 신규 진입 검토 ${entry.length}건 · 매집 의심 ${cat('매집 의심').length} · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}
 
 ## 1. 보유 종목 중 판단 변경
 ${redactHoldings ? `_공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료)._` : tbl(holdChanged, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `\n\n판단 유지: ${holdSame.map(r => `${r.t} ${r.e.verdict}`).join(' · ')}` : '')}
@@ -126,16 +132,19 @@ ${redactHoldings ? `_공개본에서는 보유 종목을 표시하지 않습니�
 ## 2. 신규 진입 검토
 ${tbl(entry, '오늘 진입 검토 후보 없음')}
 
-## 3. 초기 신호
+## 3. 매집 의심 (돌파 전 — 진입 신호 아님)
+${accNote(cat('매집 의심'), true)}${tbl(cat('매집 의심').slice(0, ACC_MAX), '매집 의심 없음')}
+
+## 4. 초기 신호
 ${tbl(cat('초기 신호'), '초기 신호 없음')}
 
-## 4. 당일 급등
+## 5. 당일 급등
 ${tbl(cat('당일 급등'), '당일 급등 없음')}
 
-## 5. 후속 강세 후보
+## 6. 후속 강세 후보
 ${tbl(cat('후속 강세 후보'), '후속 강세 후보 없음')}
 
-## 6. 주요 제외 종목
+## 7. 주요 제외 종목
 ${tbl(excl, '제외 종목 없음')}
 
 ---
