@@ -30,7 +30,10 @@ async function live() {
   const L = require('../adapters/live');
   const hist = path.join(L.CACHE, 'history');
   let data, dataDay = expected, fetchError = null;
-  try { data = await L.collect({ end: expected, cfg, portfolio }); }
+  const miss = ['POLYGON_API_KEY', 'SEC_USER_AGENT'].filter(k => !process.env[k]);
+  if (miss.length) fetchError = `설정 누락: ${miss.join(', ')} (GitHub Settings → Secrets and variables → Actions → Repository secrets에 같은 이름으로 등록 필요)`;
+  else if (/[^\x20-\x7e]/.test(process.env.SEC_USER_AGENT)) fetchError = 'SEC_USER_AGENT에 한글 등 비영문 문자가 있음 — 영문 이름과 이메일로 다시 등록 필요';
+  if (!fetchError) try { data = await L.collect({ end: expected, cfg, portfolio }); }
   catch (e) {
     if (e.code === 'DELAYED') { dataDay = cal.prevTradingDay(expected); try { data = await L.collect({ end: dataDay, cfg, portfolio }); } catch (e2) { fetchError = e2.message; } }
     else fetchError = e.message;
