@@ -61,8 +61,14 @@
     const F = c.features, out = {};
     // 시장·업종
     if (F.sectorRS) {
-      if (f.idxRet == null || f.secRet == null) out.market = { s: null, why: '지수·업종 ETF 데이터 없음' };
-      else {
+      if (f.idxRet == null) out.market = { s: null, why: '지수 ETF 데이터 없음' };
+      else if (f.secRet == null) {
+        // 업종 미분류: 업종 비교 없이 지수 추세와 지수 대비 초과수익만 반영
+        let s = f.idxAboveMA50 ? 1 : -1; const w = [f.idxAboveMA50 ? '지수 50일선 위' : '지수 50일선 아래'];
+        if (f.excessIdx >= 0.03) { s += 1; w.push(`지수 대비 ${pct(f.excessIdx)}`); } else if (f.excessIdx <= -0.03) { s -= 1; w.push(`지수 대비 ${pct(f.excessIdx)}`); }
+        w.push(`업종 미분류(${f.sector || '—'}) — 업종 비교 생략`);
+        out.market = { s: clamp(s, -2, 2), why: w.join(' · ') };
+      } else {
         let s = 0, w = [];
         s += f.idxAboveMA50 ? 1 : -1; w.push(f.idxAboveMA50 ? '지수 50일선 위' : '지수 50일선 아래');
         if (f.secRet > 0 && f.breadth >= 0.5) { s += 1; w.push(`업종 ETF ${pct(f.secRet)}, 동반 상승 ${Math.round(f.breadth * 100)}%`); }
