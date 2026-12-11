@@ -39,7 +39,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
     rows.push({ t: tk.ticker, name: tk.meta.name, sector: tk.meta.sector, exchange: tk.meta.exchange, held: held[tk.ticker] || null, watch: watch.has(tk.ticker), f, fp, analog: an, chart: tk.bars.slice(Math.max(0, i - 19), i + 1).map(b => [b.d, b.o, b.h, b.l, b.c, b.v]), e });
   }
   const det = rows.filter(r => r.e.category);
-  if (!status.code) { status.code = det.length ? 'ok' : 'zero'; status.label = det.length ? '정상' : '감지 0건'; status.message = det.length ? `${evalDay} 정규장 최종 데이터 반영 완료.` : `${evalDay} 기준 포착 조건을 충족한 종목이 없습니다(정상 결과).`; if (data.meta?.secError) { status.label += ' · 공시 누락'; status.message += ' 단, SEC 공시 수집 실패 — 가격·거래량만 반영, 공시가 필요한 종목은 판단 보류.'; } }
+  if (!status.code) { status.code = det.length ? 'ok' : 'zero'; status.label = det.length ? '정상' : '감지 0건'; status.message = det.length ? `${evalDay} 정규장 최종 데이터 반영 완료.` : `${evalDay} 기준 포착 조건을 충족한 종목이 없습니다(정상 결과).`; if (data.meta?.secError) { status.label += ' · 공시 누락'; status.message += ' 단, SEC 공시와 뉴스 모두 수집 실패 — 가격·거래량만 반영, 재료 확인이 필요한 종목은 판단 보류.'; } }
   return {
     generatedAt: status.now, tradingDay: evalDay, prevTradingDay: prevDay, status,
     meta: { ...data.meta, indexName: data.indexName, sectorEtf: data.sectorEtf, universeN: Object.keys(data.tickers).length, eventsInAnalogDB: db.length, rowsNote: big ? '대형 유니버스: 후보군(거래량 1.2배 또는 ±4%)과 보유·관심 종목만 저장 — 브라우저 재계산도 이 범위 안' : null, limits: data.meta.limits || null, dataAsOf: `${evalDay} 16:00 ET 정규장 종가`, sessions: '프리마켓 04:00–09:30 · 정규장 09:30–16:00 · 시간외 16:00–20:00 (ET)' },

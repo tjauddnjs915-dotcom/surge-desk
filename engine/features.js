@@ -97,7 +97,7 @@ function computeAt(tk, i, ctx, cfg, opts = {}) {
   const vis = visibleUntil(b.d); const from = cal.tradingDaysBack(b.d, 3)[0];
   f.catalysts = (tk.filings || []).filter(x => x.ts <= vis && x.ts.slice(0, 10) >= from).map(x => {
     const lagMin = x.reactionTs ? Math.round((Date.parse(x.reactionTs) - Date.parse(x.ts)) / 60000) : null;
-    return { type: x.category, label: CAT_LABEL[x.category] || x.category, form: x.form, ts: x.ts, title: x.title, source: x.source, url: x.url || null, reactionTs: x.reactionTs || null, lagMin, recirculated: !!x.recirculated, rumor: !!x.rumor, polarity: POS.has(x.category) ? 1 : NEG.has(x.category) ? -1 : 0 };
+    return { type: x.category, label: x.label || CAT_LABEL[x.category] || x.category, form: x.form, ts: x.ts, title: x.title, source: x.source, url: x.url || null, reactionTs: x.reactionTs || null, lagMin, recirculated: !!x.recirculated, rumor: !!x.rumor, polarity: POS.has(x.category) ? 1 : NEG.has(x.category) ? -1 : 0 };
   });
   f.filingsOk = tk.filingsOk !== false;
   if (light) { f.dilution = []; f.name = tk.meta.name; f.sector = tk.meta.sector; return f; }
@@ -110,10 +110,13 @@ function computeAt(tk, i, ctx, cfg, opts = {}) {
   const dil = tk.dilution || {}; const dd = [];
   const fl = (tk.filings || []).filter(x => x.ts <= vis);
   const within = (x, days) => cal.tradingDaysBetween(x.ts.slice(0, 10), b.d) <= days;
-  const shelf = fl.filter(x => ['S-3', 'S-3ASR', 'S-1', 'F-3'].includes(x.form) && within(x, 250)).slice(-1)[0];
-  if (shelf) dd.push({ stage: '발행 등록', text: `${shelf.form} 등록 ${shelf.ts.slice(0, 10)}`, sev: -1 });
-  const issued = fl.filter(x => /^424B/.test(x.form) && within(x, 20)).slice(-1)[0];
-  if (issued) dd.push({ stage: '실제 발행', text: `${issued.form} 발행 ${issued.ts.slice(0, 10)}${issued.amount ? ` · $${(issued.amount / 1e6).toFixed(0)}M` : ''}`, sev: -2 });
+  const fname = x => x.form === 'NEWS' ? '보도' : x.form;
+  const shelf = fl.filter(x => (['S-3', 'S-3ASR', 'S-1', 'F-3'].includes(x.form) || (x.form === 'NEWS' && x.category === 'shelf')) && within(x, 250)).slice(-1)[0];
+  if (shelf) dd.push({ stage: '발행 등록', text: `${fname(shelf)} 등록 ${shelf.ts.slice(0, 10)}`, sev: -1 });
+  const issued = fl.filter(x => (/^424B/.test(x.form) || (x.form === 'NEWS' && x.category === 'offering' && !x.rumor)) && within(x, 20)).slice(-1)[0];
+  if (issued) dd.push({ stage: '실제 발행', text: `${fname(issued)} 발행 ${issued.ts.slice(0, 10)}${issued.amount ? ` · $${(issued.amount / 1e6).toFixed(0)}M` : ''}`, sev: -2 });
+  const atmNews = fl.filter(x => x.form === 'NEWS' && x.category === 'atm' && within(x, 250)).slice(-1)[0];
+  if (atmNews && !dil.atm) dd.push({ stage: '향후 발행 가능', text: `ATM 프로그램 보도 ${atmNews.ts.slice(0, 10)} (잔여 한도 미확인)`, sev: -1 });
   if (dil.atm && dil.atm.start <= b.d) dd.push({ stage: '향후 발행 가능', text: `ATM 잔여 $${(dil.atm.remaining / 1e6).toFixed(0)}M (시총 대비 ${f.marketCap ? Math.round(dil.atm.remaining / f.marketCap * 100) : '?'}%)`, sev: -1 });
   if (dil.convertPct) dd.push({ stage: '향후 발행 가능', text: `전환증권·워런트 잠재 희석 ${dil.convertPct}%`, sev: dil.convertPct >= 10 ? -1 : 0 });
   const rs = fl.filter(x => x.category === 'reverse_split' && within(x, 250)).slice(-1)[0];
