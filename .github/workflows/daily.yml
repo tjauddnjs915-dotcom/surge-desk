@@ -2,8 +2,9 @@
 # 평일 23:40 UTC = 18:40 EST(겨울) / 19:40 EDT(여름). 수동 실행: Actions 탭 → surge-desk-daily → Run workflow
 name: surge-desk-daily
 on:
-  schedule: [{ cron: '40 23 * * 1-5' }]
-  workflow_dispatch: {}
+  schedule:
+    - cron: '40 23 * * 1-5'
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency: { group: surge-desk, cancel-in-progress: false }
