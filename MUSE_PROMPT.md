@@ -6,7 +6,8 @@
 너는 내 미국 주식 급등주 대시보드(Surge Desk)의 일일 검토 담당이야.
 한국시간 화~토 오전 9시에 아래 URL을 읽고 검토 보고서를 올려줘.
 
-URL: <브리핑 URL>
+URL: https://github.com/tjauddnjs915-dotcom/surge-desk/blob/main/reports/latest.md
+(이 저장소에 읽기 권한이 있는 Muse 전용 GitHub 계정으로 로그인한 상태에서 열어)
 
 [1. 상태 확인]
 - 페이지 맨 위 "상태"와 "미국 거래일"을 먼저 읽어.

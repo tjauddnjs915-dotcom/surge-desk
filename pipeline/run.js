@@ -5,7 +5,7 @@
 const fs = require('fs'), path = require('path');
 const cal = require('../engine/calendar');
 const { build, etNow } = require('./snapshot');
-const { renderBriefing } = require('./briefing');
+const { renderBriefing, renderMarkdown } = require('./briefing');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true) : d; };
 const root = path.join(__dirname, '..');
 const cfg = { ...JSON.parse(fs.readFileSync(path.join(root, 'config/default.json'))), schedule: { finalDataDueET: '18:00' } };
@@ -21,6 +21,8 @@ function write(snap) {
   fs.writeFileSync(path.join(outDir, 'data.json'), JSON.stringify(snap));
   fs.writeFileSync(path.join(outDir, 'briefing.html'), renderBriefing(snap, { redactHoldings: false }));
   fs.writeFileSync(path.join(outDir, 'briefing-public.html'), renderBriefing(snap, { redactHoldings: true }));
+  fs.writeFileSync(path.join(outDir, 'briefing.md'), renderMarkdown(snap, { redactHoldings: false }));
+  fs.writeFileSync(path.join(outDir, 'status.txt'), `${snap.status.code} ${snap.tradingDay}\n`);
   const det = snap.rows.filter(r => r.e.category);
   console.log(`[${snap.status.label}] ${snap.tradingDay} 감지 ${det.length} · 진입검토 ${snap.rows.filter(r => r.e.verdict === '진입 검토').length} — ${snap.status.message}`);
   for (const r of snap.rows.filter(r => r.e.category || r.held || r.watch).slice(0, 40)) console.log(`${r.t.padEnd(6)} ${String(r.e.category || '-').padEnd(8)} ${String(r.e.prevVerdict).padEnd(8)}→ ${r.e.verdict.padEnd(8)} S${r.e.strength} | ${r.e.summary}`);

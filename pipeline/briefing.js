@@ -90,3 +90,56 @@ ${table(entry, meta, '오늘 진입 검토 후보 없음')}
 </main></body></html>`;
 }
 module.exports = { renderBriefing };
+
+// 같은 내용을 Markdown 표로: 저장소의 reports/latest.md (GitHub가 표로 보여줌, 로그인한 읽기 전용 계정용)
+function renderMarkdown(snap, { redactHoldings }) {
+  const { status: st, meta } = snap; const rows = snap.rows;
+  const cell = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
+  const heldT = new Set(rows.filter(r => r.held).map(r => r.t));
+  const vis = redactHoldings ? rows.filter(r => !heldT.has(r.t)) : rows;
+  const holdChanged = rows.filter(r => r.held && r.e.changed), holdSame = rows.filter(r => r.held && !r.e.changed);
+  const entry = vis.filter(r => r.e.verdict === '진입 검토' && !r.held);
+  const det = vis.filter(r => r.e.category && !r.e.excluded && r.e.verdict !== '진입 검토' && r.e.verdict !== '판단 보류');
+  const cat = k => det.filter(r => r.e.category === k).sort((a, b) => b.e.strength - a.e.strength);
+  const excl = vis.filter(r => r.e.category && (r.e.excluded || r.e.verdict === '판단 보류') && !r.held);
+  const tbl = (list, empty) => list.length ? ['| 티커 | 전일 판단 → 오늘 판단 | 가장 강한 근거 | 가장 큰 위험 | 다음 확인 조건 | 출처 |', '|---|---|---|---|---|---|',
+    ...list.map(r => `| **${cell(r.t)}** | ${cell(r.e.prevVerdict || '없음')} → **${cell(r.e.verdict)}** | ${cell(strongest(r.e))} | ${cell(biggestRisk(r.e))} | ${cell(nextCheck(r.e))} | ${cell(source(r, meta))} |`)].join('\n') : `_${empty}_`;
+  const stale = st.code !== 'ok' && st.code !== 'zero';
+  return `# Surge Desk 일일 브리핑 — ${snap.tradingDay}
+
+> **상태: ${st.label}** — ${cell(st.message)}
+
+| 항목 | 내용 |
+|---|---|
+| 미국 거래일 | ${snap.tradingDay}${stale ? ` (직전 거래일 결과 · 기대 거래일 ${st.expectedDay})` : ''} |
+| 데이터 기준 시각 | ${cell(meta.dataAsOf)} |
+| 지연 여부 | ${cell(meta.delay)} — 실시간 아님 |
+| 출처 | ${cell(meta.source)} · 공시: ${cell(meta.filingSource || 'EDGAR')} |
+| 생성 시각 | ${cell(snap.generatedAt)} |
+| 감시 범위 | 미국 거래소 보통주 ${meta.universeN}종목 (ETF·ETN·ADR·우선주·워런트·OTC 제외) |
+${meta.limits ? `| 데이터 한계 | ${cell(meta.limits)} |\n` : ''}
+**요약:** 보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'} · 신규 진입 검토 ${entry.length}건 · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}
+
+## 1. 보유 종목 중 판단 변경
+${redactHoldings ? `_공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료)._` : tbl(holdChanged, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `\n\n판단 유지: ${holdSame.map(r => `${r.t} ${r.e.verdict}`).join(' · ')}` : '')}
+
+## 2. 신규 진입 검토
+${tbl(entry, '오늘 진입 검토 후보 없음')}
+
+## 3. 초기 신호
+${tbl(cat('초기 신호'), '초기 신호 없음')}
+
+## 4. 당일 급등
+${tbl(cat('당일 급등'), '당일 급등 없음')}
+
+## 5. 후속 강세 후보
+${tbl(cat('후속 강세 후보'), '후속 강세 후보 없음')}
+
+## 6. 주요 제외 종목
+${tbl(excl, '제외 종목 없음')}
+
+---
+판정은 매수·매도 권유가 아니라 사전에 정한 조건의 점검 결과입니다.
+`;
+}
+module.exports.renderMarkdown = renderMarkdown;
