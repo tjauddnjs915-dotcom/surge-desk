@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surge Desk 일일 브리핑</title>
+<meta name="claude:search" content="미국 주식 급등주·거래량 이상감지 일일 요약 페이지. 보유 종목 판단 변경, 신규 진입 검토, 포착 종목, 제외 종목을 표로 정리하며 자바스크립트 없이 읽힌다. 장 마감 브리핑, 스캐너 리포트.">
+<meta name="surge:status" content="ok"><meta name="surge:trading-day" content="2026-12-10">
+<style>
+/* VOICE 업무용 장 마감 보고 · IDEA 거래소 마감 게시판 · PICTURE 상태 띠와 표 · COLOUR 흰 바탕, 짙은 녹색, 산호색 경고 · TYPE 시스템 산세리프 · LAYOUT 한 열 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1714);--ink:light-dark(#10201b,#e9f2ee);--mut:light-dark(#4b5d57,#a8bab3);--rule:light-dark(#d6e0dc,#2a3a34);--g:#00463c;--warn:#c2412f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Inter",system-ui,-apple-system,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px max(4vw,16px) 48px}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px}h2{font-size:20px;margin:32px 0 8px;padding-top:12px;border-top:2px solid var(--g)}
+.st{padding:12px 16px;border-radius:6px;background:var(--g);color:#fff;margin:12px 0}.st.bad{background:var(--warn)}.st b{font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;vertical-align:top;padding:7px 8px;border-bottom:1px solid var(--rule)}th{color:var(--mut);font-weight:600}
+.wrap{overflow-x:auto}.empty{color:var(--mut);padding:8px 0;margin:0}.meta td:first-child{color:var(--mut);white-space:nowrap;width:11em}
+.note{font-size:13px;color:var(--mut)}
+</style></head><body><main>
+<h1>Surge Desk 일일 브리핑 — 2026-12-10</h1>
+<p class="note">공개본: 보유 종목 정보는 제외됨. 시장 데이터는 Massive(구 Polygon.io) 그룹 일봉 · SEC EDGAR.</p>
+<div class="st" id="status" data-status="ok"><b>상태: 정상</b> — 2026-12-10 정규장 최종 데이터 반영 완료.</div>
+<div class="wrap"><table class="meta"><tbody>
+<tr><td>미국 거래일</td><td>2026-12-10</td></tr>
+<tr><td>데이터 기준 시각</td><td>2026-12-10 16:00 ET 정규장 종가</td></tr>
+<tr><td>지연 여부</td><td>종가 기준(EOD) — 무료 요금제 — 실시간 아님. 프리마켓·시간외 값은 별도 표기.</td></tr>
+<tr><td>출처</td><td>Massive(구 Polygon.io) 그룹 일봉 · SEC EDGAR · 공시: SEC EDGAR (acceptanceDateTime)</td></tr>
+<tr><td>생성 시각</td><td>2026-12-10 18:40 ET (시간외)</td></tr>
+<tr><td>감시 범위</td><td>미국 거래소 보통주 30종목 (ETF·ETN·ADR·우선주·워런트·OTC 제외, 주가 $2 미만 제외)</td></tr>
+</tbody></table></div>
+<h2>요약</h2><p>상태: 정상<br>미국 거래일: 2026-12-10<br>보유 판단 변경 비공개<br>신규 진입 검토 0건<br>초기 신호 0 · 당일 급등 1 · 후속 강세 0 · 제외 0</p>
+<h2>1. 보유 종목 중 판단 변경</h2>
+<p class="empty">공개본에서는 보유 종목을 표시하지 않습니다 (보유 0종목 평가 완료).</p>
+<h2>2. 신규 진입 검토</h2>
+<p class="empty">오늘 진입 검토 후보 없음</p>
+<h2>3. 초기 신호</h2><p class="empty">초기 신호 없음</p>
+<h2>4. 당일 급등</h2><table><thead><tr><th>티커</th><th>전일 판단 → 오늘 판단</th><th>가장 강한 근거</th><th>가장 큰 위험</th><th>다음 확인 조건</th><th>출처</th></tr></thead><tbody><tr><td><b>MKD</b></td><td>관망 → <b>관망</b></td><td>가격·거래 +2: 20일 저항 돌파</td><td>추격 위험: 돌파 기준 $44.05에서 +7.8% 이격 (허용 6%)</td><td>$44.05 – $45.38 (돌파 가격 재확인) 재확인 시 재평가</td><td>Massive(구 Polygon.io) 그룹 일봉 · SEC EDGAR · SEC EDGAR 8-K 2026-12-10 07:05 ET</td></tr></tbody></table>
+<h2>5. 후속 강세 후보</h2><p class="empty">후속 강세 후보 없음</p>
+<h2>6. 주요 제외 종목</h2><p class="empty">제외 종목 없음</p>
+<p class="note">판정은 매수·매도 권유가 아니라 사전에 정한 조건의 점검 결과입니다. 기준값과 검증 결과는 대시보드 설정·검증 화면에서 확인합니다.</p>
+</main></body></html>

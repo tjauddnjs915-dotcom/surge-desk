@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 const cfg = { ...JSON.parse(fs.readFileSync(path.join(root, 'config/default.json'))), schedule: { finalDataDueET: '18:00' } };
 const portfolio = process.env.PORTFOLIO_JSON ? JSON.parse(process.env.PORTFOLIO_JSON) : JSON.parse(fs.readFileSync(path.join(root, 'config/portfolio.json')));
 const nowIso = arg('now', new Date().toISOString());
-const outDir = path.join(root, arg('out', 'out/normal'));
+const outDir = path.resolve(root, arg('out', 'out/normal'));
 const adapter = arg('adapter', 'demo');
 const now = etNow(nowIso);
 const expected = cal.isTradingDay(now.date) && now.hm >= '16:00' ? now.date : cal.prevTradingDay(now.date);

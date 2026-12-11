@@ -15,7 +15,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
   const isTD = cal.isTradingDay(now.date);
   const expected = isTD && now.hm >= '16:00' ? now.date : (isTD ? cal.prevTradingDay(now.date) : cal.prevTradingDay(now.date));
   status.expectedDay = expected;
-  if (!isTD) { status.code = 'holiday'; status.label = '휴장'; status.message = `${now.date}은 NYSE 휴장일(${cal.holidayName(now.date)})입니다. 직전 거래일 ${expected} 결과를 표시합니다.`; }
+  if (!isTD) { status.code = 'holiday'; status.label = '휴장'; status.message = `오늘(${now.date})은 NYSE 휴장일(${cal.holidayName(now.date)})입니다. 직전 거래일 ${expected} 결과를 표시합니다.`; }
   if (fetchError) { status.code = 'failed'; status.label = '수집 실패'; status.message = `${now.hm} ET 수집 실패 — ${fetchError}. 직전 성공 거래일 ${dataDay} 결과를 표시합니다.`; }
   else if (dataDay < expected) { status.code = 'delayed'; status.label = '데이터 갱신 지연'; status.message = `${expected} 정규장 최종 데이터가 아직 도착하지 않았습니다(예정 ${cfg.schedule?.finalDataDueET || '18:00'} ET). ${dataDay} 결과를 표시합니다.`; }
   const evalDay = dataDay;
