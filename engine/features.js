@@ -111,9 +111,9 @@ function computeAt(tk, i, ctx, cfg, opts = {}) {
     }
   }
   // 다음 저항(피벗 고점)
-  const piv = light ? [] : pivotHighs(bars, i, W.pivotLookback).concat(f.recentSurge ? [{ d: f.recentSurge.date, p: f.recentSurge.high, k: '최근 급등일 고점' }] : []).filter(p => p.p > b.c * 1.005).sort((x, y) => x.p - y.p);
+  const piv = light && !opts.pivots ? [] : pivotHighs(bars, i, W.pivotLookback).concat(f.recentSurge ? [{ d: f.recentSurge.date, p: f.recentSurge.high, k: '최근 급등일 고점' }] : []).filter(p => p.p > b.c * 1.005).sort((x, y) => x.p - y.p);
   if (piv.length) f.nextRes = { price: r4(piv[0].p), date: piv[0].d, basis: piv[0].k || `피벗 고점(${piv[0].d})` };
-  else if (f.atr14 && !light) f.nextRes = { price: r4(b.c + 2 * f.atr14), date: null, basis: '상단 매물 없음 · ATR×2 추정' };
+  else if (f.atr14 && (!light || opts.pivots)) f.nextRes = { price: r4(b.c + 2 * f.atr14), date: null, basis: '상단 매물 없음 · ATR×2 추정' };
   // 시장·업종
   const ix = ctx.index[b.d], sx = ctx.sector[tk.meta.sector]?.[b.d];
   if (ix) { f.idxRet = ix.ret; f.idxAboveMA50 = ix.aboveMA50; f.excessIdx = f.ret1 != null ? r4(f.ret1 - ix.ret) : null; }

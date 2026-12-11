@@ -13,7 +13,7 @@ const data = ADAPTER === 'cache' ? await require('../adapters/live').loadCached(
 const REAL = ADAPTER === 'cache';
 if (REAL) { base.features.catalyst = false; console.error(`[검증] 실데이터 ${Object.keys(data.tickers).length}종목 · ${data.days.length}거래일`); }
 const ctx = L.buildContext(data);
-const feats = L.allFeatures(data, ctx, base, REAL ? { light: true } : {});
+const feats = L.allFeatures(data, ctx, base, REAL ? { light: true, pivots: true } : {});
 const days = data.days, WARM = REAL ? 65 : 70, LAST = days.length - 6, SPLIT = Math.floor(WARM + (LAST - WARM) * 0.6);
 const trainRange = [days[WARM], days[SPLIT - 1]], testRange = [days[SPLIT], days[LAST]];
 const FEATS = ['sectorRS', 'squeeze', 'accumulation', 'holdQuality', 'catalyst', 'riskFilter', 'chaseFilter'].filter(k => !(REAL && k === 'catalyst')); // 실데이터 캐시엔 공시·뉴스가 없어 재료 지표는 검증 불가
