@@ -1,5 +1,5 @@
 {
-  "_note": "보유·관심 종목. 대시보드에서 수정 후 '설정 내보내기'로 이 파일을 갱신한다. (합성 데모 값)",
+  "_note": "데모 전용 가상 보유·관심 종목. 실제 보유 종목은 저장소에 두지 말고 GitHub Secret PORTFOLIO_JSON 에 넣는다.",
   "holdings": [
     { "ticker": "ARCX1", "shares": 120, "cost": 41.2, "stop": null, "added": "2026-10-02" },
     { "ticker": "BOLT6", "shares": 60, "cost": 58.4, "stop": null, "added": "2026-09-15" },

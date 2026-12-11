@@ -39,7 +39,7 @@ const table = (rows, meta, empty) => rows.length ? `<table>${HEAD}<tbody>${rows.
 function renderBriefing(snap, { redactHoldings }) {
   const { status: st, meta } = snap; let rows = snap.rows;
   const heldT = new Set(rows.filter(r => r.held).map(r => r.t));
-  const vis = redactHoldings ? rows.filter(r => !heldT.has(r.t)) : rows;
+  const vis = redactHoldings ? rows.filter(r => !heldT.has(r.t) && !(r.watch && !r.e.category)) : rows;
   const holdChanged = rows.filter(r => r.held && r.e.changed), holdSame = rows.filter(r => r.held && !r.e.changed);
   const entry = vis.filter(r => r.e.verdict === '진입 검토' && !r.held);
   const det = vis.filter(r => r.e.category && !r.e.excluded && r.e.verdict !== '진입 검토' && !(r.e.verdict === '판단 보류'));
@@ -96,7 +96,7 @@ function renderMarkdown(snap, { redactHoldings }) {
   const { status: st, meta } = snap; const rows = snap.rows;
   const cell = s => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, ' ');
   const heldT = new Set(rows.filter(r => r.held).map(r => r.t));
-  const vis = redactHoldings ? rows.filter(r => !heldT.has(r.t)) : rows;
+  const vis = redactHoldings ? rows.filter(r => !heldT.has(r.t) && !(r.watch && !r.e.category)) : rows;
   const holdChanged = rows.filter(r => r.held && r.e.changed), holdSame = rows.filter(r => r.held && !r.e.changed);
   const entry = vis.filter(r => r.e.verdict === '진입 검토' && !r.held);
   const det = vis.filter(r => r.e.category && !r.e.excluded && r.e.verdict !== '진입 검토' && r.e.verdict !== '판단 보류');

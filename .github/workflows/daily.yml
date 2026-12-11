@@ -6,7 +6,7 @@ on:
     - cron: '40 23 * * 1-5'
   workflow_dispatch:
 permissions:
-  contents: write   # reports/ 커밋용
+  contents: write   # reports/ 커밋용 (공개본만)
 concurrency:
   group: surge-desk
   cancel-in-progress: false
@@ -29,6 +29,7 @@ jobs:
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}   # 선택: 실제 보유·관심 종목(공개 안 됨)
           POLYGON_RATE_PER_MIN: '5'
       - uses: actions/cache/save@v4
         if: always()
@@ -40,19 +41,22 @@ jobs:
         run: |
           [ -f out/today/briefing.md ] || exit 0
           mkdir -p reports
-          cp out/today/briefing.md reports/latest.md
+          cp out/today/briefing-public.md reports/latest.md   # 공개 저장소: 보유 종목 제외본만
           read code day < out/today/status.txt
           # 정상·감지 0건일 때만 날짜별 사본을 남긴다 (실패·지연은 latest.md에만 상태 표시)
-          if [ "$code" = ok ] || [ "$code" = zero ]; then cp out/today/briefing.md "reports/$day.md"; fi
+          if [ "$code" = ok ] || [ "$code" = zero ]; then cp out/today/briefing-public.md "reports/$day.md"; fi
           git config user.name "surge-desk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add reports
           git diff --cached --quiet && exit 0
           git commit -m "브리핑 갱신: $day ($code)"
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
+      # 공개 저장소의 실행 산출물은 누구나 받을 수 있으므로 보유 종목이 없는 공개본만 올린다
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: briefing
-          path: out/today
+          name: briefing-public
+          path: |
+            out/today/briefing-public.html
+            out/today/briefing-public.md
           retention-days: 14

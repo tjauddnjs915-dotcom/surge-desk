@@ -3,3 +3,4 @@ web/data/
 web/briefing/
 web/decide.js
 node_modules/
+config/portfolio.json
