@@ -1,9 +1,10 @@
 # 미국 정규장 종료 후 최종 데이터 수집·판정·요약 페이지 생성
-# 평일 23:40 UTC = 18:40 EST(겨울) / 19:40 EDT(여름). 수동 실행: Actions 탭 → surge-desk-daily → Run workflow
+# 무료 요금제는 미국 동부 날짜로 '오늘' 일봉을 주지 않으므로 동부 자정 이후 실행:
+# 화~토 05:20 UTC = 00:20 EST(겨울) / 01:20 EDT(여름) = 한국 14:20. 수동 실행: Actions 탭 → surge-desk-daily → Run workflow
 name: surge-desk-daily
 on:
   schedule:
-    - cron: '40 23 * * 1-5'
+    - cron: '20 5 * * 2-6'
   workflow_dispatch:
 permissions:
   contents: write   # reports/ 커밋용 (공개본만)

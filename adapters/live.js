@@ -56,7 +56,10 @@ async function universe() {
 // 2) 그룹 일봉(하루 1회 호출로 전 종목). 월 단위로 캐시를 새로 받아 분할·병합 수정치를 반영
 async function grouped(day) {
   const key = `grouped/${new Date().toISOString().slice(0, 7)}/${day}.json`; const c = cget(key); if (c) return c;
-  const j = await poly(`/v2/aggs/grouped/locale/us/market/stocks/${day}?adjusted=true`);
+  let j;
+  // 무료 요금제는 미국 동부 날짜 기준 '오늘' 일봉을 거부(403 NOT_AUTHORIZED) → 아직 제공 전으로 보고 지연 처리
+  try { j = await poly(`/v2/aggs/grouped/locale/us/market/stocks/${day}?adjusted=true`); }
+  catch (e) { if (e.status === 403 && /today/i.test(e.message)) return []; throw e; }
   const rows = (j.results || []).map(b => [b.T, b.o, b.h, b.l, b.c, b.v, b.vw ?? null]);
   if (rows.length) cput(key, rows); return rows;
 }
