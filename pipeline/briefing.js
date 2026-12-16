@@ -5,13 +5,18 @@ const ACC_MAX = 15;
 const accNote = (A, md) => { const t = `박스권에서 거래량·자금 흐름이 매수 쪽으로 기운 흔적(6개 중 4개 이상). 박스 상단 돌파 + 거래량 확인 시 초기 신호로 넘어감.${A.length > ACC_MAX ? ` 전체 ${A.length}종목 중 상위 ${ACC_MAX}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
 const D = require('../engine/decide');
 // 소형주 표: 시총 상한 이하 중 포착된 종목(진입 검토·관망·제외 포함). 진입 검토 → 관망 → 제외, 같은 그룹은 신호 강도 순
-const capTxt = (f, k) => f.marketCap == null ? '시총 미확인' : `시총 $${(f.marketCap / 1e6).toFixed(1)}M (약 ${Math.round(f.marketCap * k / 1e8).toLocaleString('en-US')}억원)`;
+const { meltRisk } = require('../engine/meltrisk');
+// 단타 연구 결과(reports/daytrade.json)의 단계별 '녹는 날' 비율 — 없으면 비율 없이 단계만
+let MELT = null; try { MELT = require('../reports/daytrade.json').byLevel; } catch { }
+const melt = f => meltRisk({ ret: f.ret1, fade: f.fadeFromHigh, vwapPos: f.vwapPos, turnover: f.marketCap ? f.dollarVol / f.marketCap : null, rvol: f.rvol });
+const meltTxt = f => { const m = melt(f); if (!m) return ''; const r = MELT && MELT[m.level] && MELT[m.level].all.n ? ` (과거 ${MELT[m.level].all.n}건 중 다음 날 녹음 ${Math.round(MELT[m.level].all.dump)}%)` : ''; return ` · 녹을 위험 ${m.level}${r}${m.flags.length ? ': ' + m.flags.join(', ') : ''}`; };
+const capTxt = (f, k) => (f.marketCap == null ? '시총 미확인' : `시총 $${(f.marketCap / 1e6).toFixed(1)}M (약 ${Math.round(f.marketCap * k / 1e8).toLocaleString('en-US')}억원)`) + meltTxt(f);
 function smallRows(snap, vis) {
   const S = snap.config.smallcap; if (!S || !S.enabled) return null;
   const g = r => r.e.verdict === '진입 검토' ? 0 : r.e.excluded || r.e.verdict === '판단 보류' ? 2 : 1;
   return vis.filter(r => r.e.category && !r.held && D.isSmall(r.f, snap.config)).sort((a, b) => g(a) - g(b) || b.e.strength - a.e.strength);
 }
-const smallNote = (snap, n, md) => { const S = snap.config.smallcap, m = snap.meta; const t = `시총 ${Math.round(S.maxMcapKrw / 1e8).toLocaleString('en-US')}억원(약 $${(S.maxMcapKrw / S.krwPerUsd / 1e6).toFixed(0)}M, 환율 ${S.krwPerUsd}원 가정) 이하에서 오늘 포착된 종목. 소형주 기준: 주가 $${S.minPrice} 이상 · 평균 거래대금 $${(S.minDollarVol / 1e6).toFixed(1)}M 이상. 시총 출처: ${m.capsSource || '미확보'}. 소형주는 유상증자·ATM 희석과 상장폐지 위험이 커서 '희석' 위험을 먼저 보세요.${n > S.maxShow ? ` 전체 ${n}종목 중 ${S.maxShow}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
+const smallNote = (snap, n, md) => { const S = snap.config.smallcap, m = snap.meta; const t = `시총 ${Math.round(S.maxMcapKrw / 1e8).toLocaleString('en-US')}억원(약 $${(S.maxMcapKrw / S.krwPerUsd / 1e6).toFixed(0)}M, 환율 ${S.krwPerUsd}원 가정) 이하에서 오늘 포착된 종목. 소형주 기준: 주가 $${S.minPrice} 이상 · 평균 거래대금 $${(S.minDollarVol / 1e6).toFixed(1)}M 이상. 시총 출처: ${m.capsSource || '미확보'}. 소형주는 유상증자·ATM 희석과 상장폐지 위험이 커서 '희석' 위험을 먼저 보세요. '녹을 위험'은 오늘 +20% 이상·거래량 3배 이상 급등한 종목에만 붙는 다음 날 급락(갭 −15% 이하 또는 −25% 이하) 가능성 3단계예요. 낮음이어도 다음 날 하루 거래 수익은 검증되지 않았어요.${n > S.maxShow ? ` 전체 ${n}종목 중 ${S.maxShow}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const RISK_ORDER = ['거래정지', '희석', '추격 위험', '임박한 실적', '근거 충돌', '재료 신뢰도', '유지력', '손익비', '데이터 부족'];
 

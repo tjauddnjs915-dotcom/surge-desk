@@ -4,6 +4,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const cal = require('../engine/calendar');
+const { meltRisk } = require('../engine/meltrisk');
 const CACHE = process.env.SURGE_CACHE || path.join(__dirname, '..', '.cache');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const CAP = Number(arg('cap', 34)) * 1e6, COST = Number(arg('cost', 1.0)) / 100; // 왕복 비용(스프레드·슬리피지·수수료) 기본 1%
@@ -45,7 +46,7 @@ for (const [T, B] of Object.entries(bars)) {
     const tp = n.l <= n.o * 0.93 ? -0.07 - COST : n.h >= n.o * 1.10 ? 0.10 - COST : oc; // T2 시가 매수, 손절 −7% 먼저 가정, 목표 +10%
     const hb = n.h > b.h ? n.c / Math.max(n.o, b.h) - 1 - COST : null;    // T3 전일 고가 돌파 시 매수 → 종가
     const dump = g1 <= -0.15 || n.c / b.c - 1 <= -0.25;                   // 녹는 날: 갭 −15% 이하 또는 전일 종가 대비 −25% 이하
-    ev.push({ T, d: b.d, f, g1, oc, tp, hb, dump, n1h: n.h / n.o - 1, n1l: n.l / n.o - 1 });
+    ev.push({ T, d: b.d, d1: n.d, h0: b.h, c0: b.c, o1: n.o, c1: n.c, f, g1, oc, tp, hb, dump, n1h: n.h / n.o - 1, n1l: n.l / n.o - 1 });
   }
 }
 ev.sort((a, b) => a.d.localeCompare(b.d));
@@ -82,10 +83,14 @@ const dumpHi = () => cand.sort((x, y) => y.train.dump - x.train.dump).slice(0, 5
 
 // 앞·뒤 모두 '녹는 비율'이 낮은 쪽으로 일관된 특징을 묶은 고정 필터(임계값은 반올림한 값, 다시 고르지 않음)
 const SAFE = e => e.f.ret0 <= 0.35 && e.f.fade0 >= -0.12 && e.f.vwapPos >= 0 && e.f.turnover <= 5;
+const lvl = e => meltRisk({ ret: e.f.ret0, fade: e.f.fade0, vwapPos: e.f.vwapPos, turnover: e.f.turnover, rvol: e.f.rvol0 }).level;
+const byLevel = {}; for (const L of ['낮음', '보통', '높음']) byLevel[L] = { all: stat(ev.filter(e => lvl(e) === L)), front: stat(A.filter(e => lvl(e) === L)), back: stat(Bk.filter(e => lvl(e) === L)) };
 const safe = { rule: 'D0 상승률 ≤ 35% & 고가 대비 종가 ≥ −12% & 종가 ≥ VWAP & 회전율 ≤ 5배', all: stat(ev.filter(SAFE)), front: stat(A.filter(SAFE)), back: stat(Bk.filter(SAFE)), rest: stat(ev.filter(e => !SAFE(e))) };
-const out = { safe, generatedAt: new Date().toISOString(), period: [days[0], days[days.length - 1]], capUsd: CAP, costPct: COST * 100, split: cut, n: ev.length,
+const out = { safe, byLevel, generatedAt: new Date().toISOString(), period: [days[0], days[days.length - 1]], capUsd: CAP, costPct: COST * 100, split: cut, n: ev.length,
   all: stat(ev), front: stat(A), back: stat(Bk), feat, rulesTp: pick('tp'), rulesOc: pick('oc'), rulesSafe: pickDump(), rulesDanger: dumpHi(),
   notes: ['시총 = 현재 발행주식수 × 과거 종가 — 희석으로 주식수가 늘어난 종목은 과거 시총이 실제보다 크게 계산됨(일부 누락).', '상장폐지 종목 미포함(생존 편향) — 실제보다 결과가 좋게 나올 수 있음.', 'T2는 하루 안에 손절과 목표가 모두 닿으면 손절이 먼저라고 가정(보수적). 분봉이 없어 몇 시간 단위 순서는 모름.', `왕복 비용 ${COST * 100}% 가정 — 소형주 호가 간격이 넓으면 더 클 수 있음.`] };
+// 분봉 연구(pipeline/intraday.js)용 사건 목록 — 캐시에만 저장(공개 저장소에 올리지 않음)
+const evOut = arg('events'); if (evOut) fs.writeFileSync(evOut, JSON.stringify(ev.map(e => ({ T: e.T, d: e.d, d1: e.d1, h0: e.h0, c0: e.c0, o1: e.o1, c1: e.c1, level: lvl(e), dump: e.dump }))));
 const o = arg('out', 'reports/daytrade.json'); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.writeFileSync(o, JSON.stringify(out, null, 1));
 
 // 5) Markdown
@@ -112,6 +117,10 @@ ${row('필터 통과 전체', safe.all)}
 ${row('통과 · 앞 기간', safe.front)}
 ${row('통과 · 뒤 기간', safe.back)}
 ${row('필터 탈락', safe.rest)}
+
+### 알림의 '녹을 위험' 3단계 (높음 = 위험 신호 2개 이상: 하루 +50% 이상 · 고가 대비 −22% 이상 밀림 · 종가가 VWAP −8% 아래 · 회전율 10배 이상)
+${H}
+${['낮음', '보통', '높음'].map(L => [row(`${L} · 전체`, byLevel[L].all), row(`${L} · 앞`, byLevel[L].front), row(`${L} · 뒤`, byLevel[L].back)].join('\n')).join('\n')}
 
 ① 중앙값: 전체 ${pct(out.all.ocMed / 100)} · 필터 통과 ${pct(safe.all.ocMed / 100)}
 

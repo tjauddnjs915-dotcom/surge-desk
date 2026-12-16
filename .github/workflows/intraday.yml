@@ -1,0 +1,59 @@
+# 소형주 몇 시간 단타 연구: 급등 다음 날 1분봉을 받아(분당 5회, 이어 받기) 장중 규칙을 검증해 reports/intraday.md에 기록
+# 수동 실행: Actions 탭 → surge-desk-intraday → Run workflow. 매주 토요일 자동 실행(새 사건만 추가로 받음).
+# 일일 실행(05:20 UTC)과 API 호출이 겹치지 않도록 새로 받는 시간은 budget 분으로 제한.
+name: surge-desk-intraday
+on:
+  schedule:
+    - cron: '23 15 * * 6'
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: '분봉을 새로 받는 데 쓸 최대 시간(분)'
+        default: '200'
+permissions:
+  contents: write
+concurrency:
+  group: surge-minute
+  cancel-in-progress: false
+jobs:
+  intraday:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 일봉 캐시 복원(읽기 전용)
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-intraday-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 분봉 캐시 복원
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/minute
+          key: minute-${{ github.run_id }}
+          restore-keys: minute-
+      - name: 사건 목록(일봉 연구)
+        run: node pipeline/daytrade.js --out /tmp/daytrade.json --events .cache/daytrade-events.json
+      - name: 분봉 수집·장중 규칙 검증
+        run: node pipeline/intraday.js --events .cache/daytrade-events.json --budget ${{ github.event.inputs.budget || '60' }} --out reports/intraday.json --md reports/intraday.md
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          POLYGON_RATE_PER_MIN: '5'
+      - name: 분봉 캐시 저장
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/minute
+          key: minute-${{ github.run_id }}
+      - name: 결과 커밋
+        run: |
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/intraday.json reports/intraday.md
+          git diff --cached --quiet && exit 0
+          git commit -m "소형주 장중 단타 연구 갱신 (실데이터 분봉)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
