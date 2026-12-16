@@ -35,10 +35,11 @@ for (const [T, B] of Object.entries(bars)) {
     const H60 = Math.max(...B.slice(i - 60, i).map(x => x.h)), L20 = Math.min(...P.map(x => x.l));
     let up = 0; for (let k = i - 1; k > i - 6 && B[k].c > B[k - 1].c; k--) up++;
     let prevSpike = false; for (let k = i - 10; k < i; k++) if (B[k].c / B[k - 1].c - 1 >= 0.2) prevSpike = true;
+    let spikes20 = 0; for (let k = i - 20; k < i; k++) if (B[k].c / B[k - 1].c - 1 >= 0.2) spikes20++;
     const f = {
       ret0: ret, gap0: b.o / p.c - 1, clv0: b.h > b.l ? (b.c - b.l) / (b.h - b.l) : 0.5, fade0: b.c / b.h - 1,
       rvol0: b.v / av, turnover: dv / mc, mcap: mc / 1e6, price: b.c, ret20: p.c / B[i - 21].c - 1,
-      dd60: p.c / H60 - 1, fromLow20: b.c / L20 - 1, upDays: up, prevSpike: prevSpike ? 1 : 0, dv: dv / 1e6, vwapPos: b.c / b.vw - 1,
+      dd60: p.c / H60 - 1, fromLow20: b.c / L20 - 1, upDays: up, prevSpike: prevSpike ? 1 : 0, dv: dv / 1e6, vwapPos: b.c / b.vw - 1, spikes20,
     };
     // D1 거래(진입은 D1 시가 이후만)
     const g1 = n.o / b.c - 1;
@@ -86,7 +87,9 @@ const SAFE = e => e.f.ret0 <= 0.35 && e.f.fade0 >= -0.12 && e.f.vwapPos >= 0 && 
 const lvl = e => meltRisk({ ret: e.f.ret0, fade: e.f.fade0, vwapPos: e.f.vwapPos, turnover: e.f.turnover, rvol: e.f.rvol0 }).level;
 const byLevel = {}; for (const L of ['낮음', '보통', '높음']) byLevel[L] = { all: stat(ev.filter(e => lvl(e) === L)), front: stat(A.filter(e => lvl(e) === L)), back: stat(Bk.filter(e => lvl(e) === L)) };
 const safe = { rule: 'D0 상승률 ≤ 35% & 고가 대비 종가 ≥ −12% & 종가 ≥ VWAP & 회전율 ≤ 5배', all: stat(ev.filter(SAFE)), front: stat(A.filter(SAFE)), back: stat(Bk.filter(SAFE)), rest: stat(ev.filter(e => !SAFE(e))) };
-const out = { safe, byLevel, generatedAt: new Date().toISOString(), period: [days[0], days[days.length - 1]], capUsd: CAP, costPct: COST * 100, split: cut, n: ev.length,
+// 작업 의심(가격 쪽 항목만): 반복 급등 · 초소형
+const pump = { repeat: { yes: stat(ev.filter(e => e.f.spikes20 >= 1)), no: stat(ev.filter(e => e.f.spikes20 === 0)), yesF: stat(A.filter(e => e.f.spikes20 >= 1)), yesB: stat(Bk.filter(e => e.f.spikes20 >= 1)) }, tiny: { yes: stat(ev.filter(e => e.f.mcap <= 15)), no: stat(ev.filter(e => e.f.mcap > 15)), yesF: stat(A.filter(e => e.f.mcap <= 15)), yesB: stat(Bk.filter(e => e.f.mcap <= 15)) } };
+const out = { pump, safe, byLevel, generatedAt: new Date().toISOString(), period: [days[0], days[days.length - 1]], capUsd: CAP, costPct: COST * 100, split: cut, n: ev.length,
   all: stat(ev), front: stat(A), back: stat(Bk), feat, rulesTp: pick('tp'), rulesOc: pick('oc'), rulesSafe: pickDump(), rulesDanger: dumpHi(),
   notes: ['시총 = 현재 발행주식수 × 과거 종가 — 희석으로 주식수가 늘어난 종목은 과거 시총이 실제보다 크게 계산됨(일부 누락).', '상장폐지 종목 미포함(생존 편향) — 실제보다 결과가 좋게 나올 수 있음.', 'T2는 하루 안에 손절과 목표가 모두 닿으면 손절이 먼저라고 가정(보수적). 분봉이 없어 몇 시간 단위 순서는 모름.', `왕복 비용 ${COST * 100}% 가정 — 소형주 호가 간격이 넓으면 더 클 수 있음.`] };
 // 분봉 연구(pipeline/intraday.js)용 사건 목록 — 캐시에만 저장(공개 저장소에 올리지 않음)
@@ -121,6 +124,17 @@ ${row('필터 탈락', safe.rest)}
 ### 알림의 '녹을 위험' 3단계 (높음 = 위험 신호 2개 이상: 하루 +50% 이상 · 고가 대비 −22% 이상 밀림 · 종가가 VWAP −8% 아래 · 회전율 10배 이상)
 ${H}
 ${['낮음', '보통', '높음'].map(L => [row(`${L} · 전체`, byLevel[L].all), row(`${L} · 앞`, byLevel[L].front), row(`${L} · 뒤`, byLevel[L].back)].join('\n')).join('\n')}
+
+### 작업 의심 — 가격 쪽 항목 (레딧·재료 없음 항목은 과거 이력이 없어 기록 중)
+${H}
+${row('20일 안에 +20% 급등 또 있음', pump.repeat.yes)}
+${row('  └ 앞 기간', pump.repeat.yesF)}
+${row('  └ 뒤 기간', pump.repeat.yesB)}
+${row('첫 급등', pump.repeat.no)}
+${row('초소형(시총 $15M 이하)', pump.tiny.yes)}
+${row('  └ 앞 기간', pump.tiny.yesF)}
+${row('  └ 뒤 기간', pump.tiny.yesB)}
+${row('$15M 초과', pump.tiny.no)}
 
 ① 중앙값: 전체 ${pct(out.all.ocMed / 100)} · 필터 통과 ${pct(safe.all.ocMed / 100)}
 

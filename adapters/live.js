@@ -5,6 +5,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const NEWS = require('./news');
+const SOCIAL = require('./social');
 const cal = require('../engine/calendar');
 const POLY = 'https://api.polygon.io', SEC = 'https://data.sec.gov', SECW = 'https://www.sec.gov';
 const CACHE = process.env.SURGE_CACHE || path.join(__dirname, '..', '.cache');
@@ -161,6 +162,8 @@ async function collect({ end, cfg, portfolio }) {
   const must = new Set([...(portfolio.holdings || []).map(h => h.ticker), ...(portfolio.watchlist || [])]);
   let newsBy = {}, newsDown = null;
   try { newsBy = await newsCatalysts(end); } catch (e) { newsDown = e.message.slice(0, 160); log(`뉴스 수집 실패: ${newsDown}`); }
+  let social = {}, socialErr = null;
+  try { social = await SOCIAL.apeWisdom(); cput(`social/${end}.json`, social); log(`레딧 언급 ${Object.keys(social).length}종목 (ApeWisdom)`); } catch (e) { socialErr = e.message.slice(0, 120); log(`레딧 언급 수집 실패: ${socialErr}`); }
   // 업종 미분류 보충: 보유·관심 → 오늘 거래량·등락 큰 순으로, 실행당 SECTOR_LOOKUPS(기본 40)건
   const isHot = T => { const B = bars[T]; if (!B || B[B.length - 1].d !== end) return 0; const L = B[B.length - 1], P = B.slice(-21, -1); const av = P.length ? P.reduce((a, b) => a + b.v, 0) / P.length : 0; return (must.has(T) ? 1e6 : 0) + (av ? L.v / av : 0) + Math.abs(B.length > 1 ? L.c / B[B.length - 2].c - 1 : 0) * 20; };
   const need = U.map(u => u.ticker).filter(T => bars[T] && (!sec_[T] || sec_[T].sector === '미분류' && !sec_[T].via)).map(T => [T, isHot(T)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.SECTOR_LOOKUPS || 40));
@@ -189,7 +192,7 @@ async function collect({ end, cfg, portfolio }) {
     const ret = B.length > 1 ? last.c / B[B.length - 2].c - 1 : 0;
     // 상세 데이터(공시)는 후보·보유·관심 종목만: 거래량 1.5배 이상 또는 ±5% 이상
     const hot = must.has(u.ticker) || (last.d === end && (last.v >= 1.5 * avgV || Math.abs(ret) >= 0.05));
-    const tk = { ticker: u.ticker, meta: { name: u.name, sector: sec_[u.ticker]?.sector || '미분류', exchange: u.exchange, type: 'CS', sharesOut: sh }, bars: B, filings: [], quotes: {}, earnings: { dates: [], history: [], known: false }, dilution: null, sessions: {}, filingsOk: !hot ? true : undefined };
+    const tk = { ticker: u.ticker, meta: { name: u.name, sector: sec_[u.ticker]?.sector || '미분류', exchange: u.exchange, type: 'CS', sharesOut: sh, social: social[u.ticker] || null }, bars: B, filings: [], quotes: {}, earnings: { dates: [], history: [], known: false }, dilution: null, sessions: {}, filingsOk: !hot ? true : undefined };
     if (hot) { hotN++; const cik = u.cik || ciks[u.ticker]; let secOk = false;
       if (!secDown && cik) try { tk.filings = filingsFrom(await submissions(cik), cik); secOk = true; } catch (e) { if (e.status === 403 || e.status === 401) secDown = e.message.slice(0, 160); }
       const nw = newsBy[u.ticker] || []; tk.filings = [...tk.filings, ...nw].sort((a, b) => a.ts.localeCompare(b.ts));
@@ -202,7 +205,7 @@ async function collect({ end, cfg, portfolio }) {
   for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, from, end));
   const index = toIdx(await etfBars('SPY', from, end));
   cput('etf.json', { from, end, index, sector });
-  return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : '') + (SC ? ` 시가총액은 ${capsVia ? 'Nasdaq 스크리너 발행주식수 × 종가(근사)' : 'Massive 발행주식수 × 종가 — 오늘 움직인 일부 종목만 확보, 소형주 누락 가능'}.` : ''), capsSource: SC ? (capsVia || 'Massive 발행주식수(일부 종목만)') : null, capsError: capsErr, smallN, secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
+  return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : '') + (SC ? ` 시가총액은 ${capsVia ? 'Nasdaq 스크리너 발행주식수 × 종가(근사)' : 'Massive 발행주식수 × 종가 — 오늘 움직인 일부 종목만 확보, 소형주 누락 가능'}.` : ''), socialSource: socialErr ? null : 'ApeWisdom(레딧 주식 게시판 언급 집계)', socialError: socialErr, capsSource: SC ? (capsVia || 'Massive 발행주식수(일부 종목만)') : null, capsError: capsErr, smallN, secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
 }
 // 검증용: 캐시에 쌓인 일봉만으로 데이터 구성(공시·뉴스 없음). 유동성 낮은 종목은 제외해 메모리 절약
 async function loadCached({ minPrice = 2, minDollarVol = 1e6, minBars = 120 } = {}) {

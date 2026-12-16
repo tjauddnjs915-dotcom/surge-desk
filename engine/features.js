@@ -28,6 +28,8 @@ function computeAt(tk, i, ctx, cfg, opts = {}) {
   f.insufficient = i < W.rvolLookback + 1;
   f.stale = b.d !== ctx.day;
   f.marketCap = tk.meta.sharesOut ? b.c * tk.meta.sharesOut : null;
+  f.social = i === bars.length - 1 ? (tk.meta.social || null) : null; // 레딧 언급은 오늘 값만 있음
+  { let n = 0; for (let k = Math.max(1, i - 20); k < i; k++) if (bars[k].c / bars[k - 1].c - 1 >= 0.2) n++; f.spikes20 = n; }
   if (i >= 1) { const p = bars[i - 1]; f.prevClose = p.c; f.ret1 = r4(b.c / p.c - 1); f.gap = r4(b.o / p.c - 1); }
   f.range = b.h - b.l; f.clv = f.range > 0 ? r4((b.c - b.l) / f.range) : 0.5;
   f.vwapPos = b.vw ? r4(b.c / b.vw - 1) : null; f.fadeFromHigh = r4(b.c / b.h - 1);
