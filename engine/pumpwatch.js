@@ -15,7 +15,8 @@ function pumpSuspect(f) {
   if ((f.catalysts || []).length >= 3) items.push({ k: 'pr', t: `최근 3거래일 보도 ${f.catalysts.length}건` });
   // ⑥ 초소형: 시총 $15M(약 220억원) 이하 — 적은 돈으로 가격이 움직임
   if (f.marketCap != null && f.marketCap <= 15e6) items.push({ k: 'tiny', t: `초소형 (시총 $${(f.marketCap / 1e6).toFixed(1)}M)` });
-  const core = items.filter(x => x.k !== 'tiny').length;
-  return { score: items.length, items, suspect: core >= 1 && items.length >= 2 };
+  // 오늘 나타난 신호(레딧 급증·재료 없는 급등·매집 흔적·보도 몰림)가 1개 이상 + 전체 2개 이상. 반복 급등·초소형만으로는 해당 안 됨(검증에서 차이 없음)
+  const today = items.filter(x => ['reddit', 'nonews', 'accum', 'pr'].includes(x.k)).length;
+  return { score: items.length, items, suspect: today >= 1 && items.length >= 2, reddit: items.some(x => x.k === 'reddit') };
 }
 module.exports = { pumpSuspect };

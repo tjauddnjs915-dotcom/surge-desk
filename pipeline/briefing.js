@@ -16,7 +16,7 @@ const capTxt = (f, k) => (f.marketCap == null ? '시총 미확인' : `시총 $${
 function pumpRows(snap, vis) {
   if (!snap.config.smallcap || !snap.config.smallcap.enabled) return null;
   const ord = { 낮음: 0, 보통: 1, 높음: 2 };
-  return vis.filter(r => !r.held && D.isSmall(r.f, snap.config) && pumpSuspect(r.f).suspect).sort((a, b) => pumpSuspect(b.f).score - pumpSuspect(a.f).score || (ord[(melt(a.f) || {}).level] ?? 1) - (ord[(melt(b.f) || {}).level] ?? 1));
+  return vis.filter(r => !r.held && D.isSmall(r.f, snap.config) && pumpSuspect(r.f).suspect).sort((a, b) => pumpSuspect(b.f).reddit - pumpSuspect(a.f).reddit || pumpSuspect(b.f).score - pumpSuspect(a.f).score || (ord[(melt(a.f) || {}).level] ?? 1) - (ord[(melt(b.f) || {}).level] ?? 1));
 }
 const pumpTxt = f => { const p = pumpSuspect(f); return `작업 의심 ${p.score}/6: ${p.items.map(x => x.t).join(', ')}`; };
 const pumpNote = (snap, n, md) => { const m = snap.meta; const t = `세력·홍보성 펌핑에서 흔한 모양(레딧 언급 급증 · 재료 없는 급등 · 반복 급등 · 박스권 매집 흔적 · 보도자료 몰림 · 초소형) 중 2개 이상인 소형주. 레딧 언급: ${m.socialSource || '수집 실패 — 레딧 항목 제외'}. 매수 신호가 아니라 감시 표시예요. 펌핑은 대개 급락(덤핑)으로 끝나니 '녹을 위험'과 함께 보세요. 레딧 항목은 과거 이력이 없어 아직 검증 전이에요.${n > 15 ? ` 전체 ${n}종목 중 15개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
