@@ -1,0 +1,38 @@
+# 소형주 단타 연구: 일일 실행이 쌓아 둔 일봉 캐시 + 발행주식수로 급등 다음 날 하루 거래를 검증해 reports/daytrade.md에 기록
+# 수동 실행: Actions 탭 → surge-desk-daytrade → Run workflow. 매주 토요일 자동 실행.
+name: surge-desk-daytrade
+on:
+  schedule:
+    - cron: '47 14 * * 6'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: surge-desk
+  cancel-in-progress: false
+jobs:
+  daytrade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-daytrade-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 소형주 단타 연구(실데이터 캐시)
+        run: node pipeline/daytrade.js --out reports/daytrade.json --md reports/daytrade.md
+        env:
+          NODE_OPTIONS: --max-old-space-size=12000
+      - name: 결과 커밋
+        run: |
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/daytrade.json reports/daytrade.md
+          git diff --cached --quiet && exit 0
+          git commit -m "소형주 단타 연구 갱신 (실데이터)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
