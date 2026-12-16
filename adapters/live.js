@@ -134,7 +134,17 @@ async function newsCatalysts(end) {
   log(`뉴스 ${arts.length}건 수집`); return NEWS.toCatalysts(arts);
 }
 // 7) 업종 대체 경로: SEC를 못 쓰면 종목 상세(sic_code)를 실행당 일부씩 받아 누적
-async function detailSector(t) { const j = await poly(`/v3/reference/tickers/${encodeURIComponent(t)}`); const sic = j.results?.sic_code; return { sic: sic || null, sector: sicSector(sic), via: 'massive' }; }
+async function detailSector(t) { const j = await poly(`/v3/reference/tickers/${encodeURIComponent(t)}`); const r = j.results || {}, sic = r.sic_code; return { sic: sic || null, sector: sicSector(sic), via: 'massive', shares: r.weighted_shares_outstanding || r.share_class_shares_outstanding || null, sharesAt: new Date().toISOString().slice(0, 10) }; }
+// 시가총액: Nasdaq 종목 스크리너(키 불필요, 1회 호출로 전 종목) → 실패 시 Massive 종목 정보의 발행주식수로 보충
+async function nasdaqCaps() {
+  const c = cget('caps/nasdaq.json', 1); if (c) return c;
+  const r = await fetch('https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true', { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/' }, signal: AbortSignal.timeout(30000) });
+  if (!r.ok) throw new Error(`Nasdaq 스크리너 HTTP ${r.status}`);
+  const rows = (await r.json())?.data?.rows || []; const out = {};
+  for (const x of rows) { const cap = Number(String(x.marketCap || '').replace(/[,$]/g, '')), px = Number(String(x.lastsale || '').replace(/[,$]/g, '')); if (cap > 0 && px > 0) out[String(x.symbol).trim().replace('/', '.')] = Math.round(cap / px); }
+  if (Object.keys(out).length < 1000) throw new Error(`Nasdaq 스크리너 응답 부족 (${Object.keys(out).length}종목)`);
+  cput('caps/nasdaq.json', out); return out;
+}
 
 async function collect({ end, cfg, portfolio }) {
   const days = cal.tradingDaysBack(end, HISTORY_DAYS);
@@ -155,16 +165,31 @@ async function collect({ end, cfg, portfolio }) {
   const isHot = T => { const B = bars[T]; if (!B || B[B.length - 1].d !== end) return 0; const L = B[B.length - 1], P = B.slice(-21, -1); const av = P.length ? P.reduce((a, b) => a + b.v, 0) / P.length : 0; return (must.has(T) ? 1e6 : 0) + (av ? L.v / av : 0) + Math.abs(B.length > 1 ? L.c / B[B.length - 2].c - 1 : 0) * 20; };
   const need = U.map(u => u.ticker).filter(T => bars[T] && (!sec_[T] || sec_[T].sector === '미분류' && !sec_[T].via)).map(T => [T, isHot(T)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.SECTOR_LOOKUPS || 40));
   let sx = 0; for (const [T] of need) { try { sec_[T] = await detailSector(T); sx++; } catch (e) { if (e.status === 401 || e.status === 403) break; } }
+  // 소형주(시총 상한 이하): 발행주식수 확보 → 시총 = 종가 × 주식수
+  const SC = cfg.smallcap && cfg.smallcap.enabled ? cfg.smallcap : null; const scMax = SC ? SC.maxMcapKrw / SC.krwPerUsd : 0;
+  let caps = {}, capsVia = null, capsErr = null;
+  if (SC) {
+    try { caps = await nasdaqCaps(); capsVia = 'Nasdaq 스크리너'; } catch (e) { capsErr = e.message.slice(0, 120); log(`시총 데이터(Nasdaq) 실패: ${capsErr} → Massive 발행주식수로 보충`); }
+    const fresh = T => sec_[T] && sec_[T].shares && sec_[T].sharesAt && (Date.now() - Date.parse(sec_[T].sharesAt)) / 864e5 < 60;
+    // 시총이 작을 법한 종목(평균 거래대금 $5M 미만)부터, 오늘 움직인 순으로
+    const dv20 = T => { const P = bars[T].slice(-21, -1); return P.length ? P.reduce((a, b) => a + (b.vw || b.c) * b.v, 0) / P.length : 0; };
+    const want = U.map(u => u.ticker).filter(T => bars[T] && !caps[T] && !fresh(T) && bars[T][bars[T].length - 1].c >= SC.minPrice && dv20(T) < 5e6).map(T => [T, isHot(T)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.SMALLCAP_LOOKUPS || (capsVia ? 0 : 30)));
+    let nx = 0; for (const [T] of want) { try { sec_[T] = await detailSector(T); nx++; sx++; } catch (e) { if (e.status === 401 || e.status === 403) break; } }
+    if (nx) log(`발행주식수 보충 ${nx}건 (Massive 종목 정보)`);
+  }
+  const sharesOf = T => caps[T] || (sec_[T] && sec_[T].shares) || null;
   if (sx) { cput('sectors.json', sec_); log(`업종 보충 ${sx}건 (Massive 종목 정보)`); }
-  const tickers = {}; let hotN = 0, failN = 0;
+  const tickers = {}; let hotN = 0, failN = 0, smallN = 0;
   for (const u of U) {
     const B = bars[u.ticker]; if (!B || !B.length) continue;
-    const last = B[B.length - 1]; if (last.c < cfg.universe.minPrice && !must.has(u.ticker)) continue;
+    const last = B[B.length - 1], sh = sharesOf(u.ticker), small = !!(SC && sh && last.c * sh <= scMax && last.c >= SC.minPrice);
+    if (small) smallN++;
+    if (last.c < cfg.universe.minPrice && !must.has(u.ticker) && !small) continue;
     const prev = B.slice(-21, -1), avgV = prev.length ? prev.reduce((s, b) => s + b.v, 0) / prev.length : 0;
     const ret = B.length > 1 ? last.c / B[B.length - 2].c - 1 : 0;
     // 상세 데이터(공시)는 후보·보유·관심 종목만: 거래량 1.5배 이상 또는 ±5% 이상
     const hot = must.has(u.ticker) || (last.d === end && (last.v >= 1.5 * avgV || Math.abs(ret) >= 0.05));
-    const tk = { ticker: u.ticker, meta: { name: u.name, sector: sec_[u.ticker]?.sector || '미분류', exchange: u.exchange, type: 'CS', sharesOut: null }, bars: B, filings: [], quotes: {}, earnings: { dates: [], history: [], known: false }, dilution: null, sessions: {}, filingsOk: !hot ? true : undefined };
+    const tk = { ticker: u.ticker, meta: { name: u.name, sector: sec_[u.ticker]?.sector || '미분류', exchange: u.exchange, type: 'CS', sharesOut: sh }, bars: B, filings: [], quotes: {}, earnings: { dates: [], history: [], known: false }, dilution: null, sessions: {}, filingsOk: !hot ? true : undefined };
     if (hot) { hotN++; const cik = u.cik || ciks[u.ticker]; let secOk = false;
       if (!secDown && cik) try { tk.filings = filingsFrom(await submissions(cik), cik); secOk = true; } catch (e) { if (e.status === 403 || e.status === 401) secDown = e.message.slice(0, 160); }
       const nw = newsBy[u.ticker] || []; tk.filings = [...tk.filings, ...nw].sort((a, b) => a.ts.localeCompare(b.ts));
@@ -172,12 +197,12 @@ async function collect({ end, cfg, portfolio }) {
     if (hot && process.env.POLYGON_NBBO === '1') { try { const q = (await poly(`/v2/last/nbbo/${u.ticker}`)).results; if (q?.P && q?.p) tk.quotes[end] = { spreadPct: Math.round((q.P - q.p) / ((q.P + q.p) / 2) * 1e4) / 100 }; } catch { } }
     tickers[u.ticker] = tk;
   }
-  log(`후보 ${hotN}종목 공시·뉴스 조회 (재료 미확보 ${failN})`);
+  log(`후보 ${hotN}종목 공시·뉴스 조회 (재료 미확보 ${failN})${SC ? ` · 소형주(시총 ≤ $${(scMax / 1e6).toFixed(0)}M) ${smallN}종목 — 시총 출처 ${capsVia || 'Massive 발행주식수(일부)'}` : ''}`);
   const from = days[0]; const sector = {};
   for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, from, end));
   const index = toIdx(await etfBars('SPY', from, end));
   cput('etf.json', { from, end, index, sector });
-  return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : ''), secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
+  return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : '') + (SC ? ` 시가총액은 ${capsVia ? 'Nasdaq 스크리너 발행주식수 × 종가(근사)' : 'Massive 발행주식수 × 종가 — 오늘 움직인 일부 종목만 확보, 소형주 누락 가능'}.` : ''), capsSource: SC ? (capsVia || 'Massive 발행주식수(일부 종목만)') : null, capsError: capsErr, smallN, secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
 }
 // 검증용: 캐시에 쌓인 일봉만으로 데이터 구성(공시·뉴스 없음). 유동성 낮은 종목은 제외해 메모리 절약
 async function loadCached({ minPrice = 2, minDollarVol = 1e6, minBars = 120 } = {}) {

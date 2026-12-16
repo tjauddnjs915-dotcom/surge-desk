@@ -4,6 +4,14 @@
 const ACC_MAX = 15;
 const accNote = (A, md) => { const t = `박스권에서 거래량·자금 흐름이 매수 쪽으로 기운 흔적(6개 중 4개 이상). 박스 상단 돌파 + 거래량 확인 시 초기 신호로 넘어감.${A.length > ACC_MAX ? ` 전체 ${A.length}종목 중 상위 ${ACC_MAX}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
 const D = require('../engine/decide');
+// 소형주 표: 시총 상한 이하 중 포착된 종목(진입 검토·관망·제외 포함). 진입 검토 → 관망 → 제외, 같은 그룹은 신호 강도 순
+const capTxt = (f, k) => f.marketCap == null ? '시총 미확인' : `시총 $${(f.marketCap / 1e6).toFixed(1)}M (약 ${Math.round(f.marketCap * k / 1e8).toLocaleString('en-US')}억원)`;
+function smallRows(snap, vis) {
+  const S = snap.config.smallcap; if (!S || !S.enabled) return null;
+  const g = r => r.e.verdict === '진입 검토' ? 0 : r.e.excluded || r.e.verdict === '판단 보류' ? 2 : 1;
+  return vis.filter(r => r.e.category && !r.held && D.isSmall(r.f, snap.config)).sort((a, b) => g(a) - g(b) || b.e.strength - a.e.strength);
+}
+const smallNote = (snap, n, md) => { const S = snap.config.smallcap, m = snap.meta; const t = `시총 ${Math.round(S.maxMcapKrw / 1e8).toLocaleString('en-US')}억원(약 $${(S.maxMcapKrw / S.krwPerUsd / 1e6).toFixed(0)}M, 환율 ${S.krwPerUsd}원 가정) 이하에서 오늘 포착된 종목. 소형주 기준: 주가 $${S.minPrice} 이상 · 평균 거래대금 $${(S.minDollarVol / 1e6).toFixed(1)}M 이상. 시총 출처: ${m.capsSource || '미확보'}. 소형주는 유상증자·ATM 희석과 상장폐지 위험이 커서 '희석' 위험을 먼저 보세요.${n > S.maxShow ? ` 전체 ${n}종목 중 ${S.maxShow}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const RISK_ORDER = ['거래정지', '희석', '추격 위험', '임박한 실적', '근거 충돌', '재료 신뢰도', '유지력', '손익비', '데이터 부족'];
 
@@ -34,12 +42,12 @@ function source(r, meta) {
   const c = (r.f.catalysts || [])[0];
   return `${meta.source}${c ? ` · ${c.source} ${c.form} ${c.ts.slice(0, 16).replace('T', ' ')} ET` : ''}`;
 }
-function row(r, meta) {
+function row(r, meta, k) {
   const e = r.e;
-  return `<tr><td><b>${esc(r.t)}</b></td><td>${esc(e.prevVerdict || '없음')} → <b>${esc(e.verdict)}</b></td><td>${esc(strongest(e))}</td><td>${esc(biggestRisk(e))}</td><td>${esc(nextCheck(e))}</td><td>${esc(source(r, meta))}</td></tr>`;
+  return `<tr><td><b>${esc(r.t)}</b>${k ? `<br><small>${esc(capTxt(r.f, k))}</small>` : ''}</td><td>${esc(e.prevVerdict || '없음')} → <b>${esc(e.verdict)}</b></td><td>${esc(strongest(e))}</td><td>${esc(biggestRisk(e))}</td><td>${esc(nextCheck(e))}</td><td>${esc(source(r, meta))}</td></tr>`;
 }
 const HEAD = '<thead><tr><th>티커</th><th>전일 판단 → 오늘 판단</th><th>가장 강한 근거</th><th>가장 큰 위험</th><th>다음 확인 조건</th><th>출처</th></tr></thead>';
-const table = (rows, meta, empty) => rows.length ? `<table>${HEAD}<tbody>${rows.map(r => row(r, meta)).join('')}</tbody></table>` : `<p class="empty">${esc(empty)}</p>`;
+const table = (rows, meta, empty, k) => rows.length ? `<table>${HEAD}<tbody>${rows.map(r => row(r, meta, k)).join('')}</tbody></table>` : `<p class="empty">${esc(empty)}</p>`;
 
 function renderBriefing(snap, { redactHoldings }) {
   const { status: st, meta } = snap; let rows = snap.rows;
@@ -51,8 +59,9 @@ function renderBriefing(snap, { redactHoldings }) {
   const cat = k => det.filter(r => r.e.category === k).sort((a, b) => b.e.strength - a.e.strength);
   const excl = vis.filter(r => r.e.category && (r.e.excluded || r.e.verdict === '판단 보류') && !r.held);
   const stale = st.code !== 'ok' && st.code !== 'zero';
+  const SM = smallRows(snap, vis), N = k => SM ? k + 1 : k;
   const plain = [
-    `상태: ${st.label}`, `미국 거래일: ${snap.tradingDay}`, `보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'}`, `신규 진입 검토 ${entry.length}건`,
+    `상태: ${st.label}`, `미국 거래일: ${snap.tradingDay}`, `보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'}`, `신규 진입 검토 ${entry.length}건`, ...(SM ? [`소형주 포착 ${SM.length}건`] : []),
     `매집 의심 ${cat('매집 의심').length} · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}`];
   return `<!DOCTYPE html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -87,11 +96,12 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;v
 ${redactHoldings ? `<p class="empty">공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료).</p>` : table(holdChanged, meta, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `<p class="note">판단 유지: ${holdSame.map(r => esc(`${r.t} ${r.e.verdict}`)).join(' · ')}</p>` : '')}
 <h2>2. 신규 진입 검토</h2>
 ${table(entry, meta, '오늘 진입 검토 후보 없음')}
-<h2>3. 매집 의심 (돌파 전 — 진입 신호 아님)</h2>${accNote(cat('매집 의심'))}${table(cat('매집 의심').slice(0, ACC_MAX), meta, '매집 의심 없음')}
-<h2>4. 초기 신호</h2>${table(cat('초기 신호'), meta, '초기 신호 없음')}
-<h2>5. 당일 급등</h2>${table(cat('당일 급등'), meta, '당일 급등 없음')}
-<h2>6. 후속 강세 후보</h2>${table(cat('후속 강세 후보'), meta, '후속 강세 후보 없음')}
-<h2>7. 주요 제외 종목</h2>${table(excl, meta, '제외 종목 없음')}
+${SM ? `<h2>3. 소형주 (시총 ${Math.round(snap.config.smallcap.maxMcapKrw / 1e8).toLocaleString('en-US')}억원 이하)</h2>${smallNote(snap, SM.length)}${table(SM.slice(0, snap.config.smallcap.maxShow), meta, '오늘 포착된 소형주 없음', snap.config.smallcap.krwPerUsd)}` : ''}
+<h2>${N(3)}. 매집 의심 (돌파 전 — 진입 신호 아님)</h2>${accNote(cat('매집 의심'))}${table(cat('매집 의심').slice(0, ACC_MAX), meta, '매집 의심 없음')}
+<h2>${N(4)}. 초기 신호</h2>${table(cat('초기 신호'), meta, '초기 신호 없음')}
+<h2>${N(5)}. 당일 급등</h2>${table(cat('당일 급등'), meta, '당일 급등 없음')}
+<h2>${N(6)}. 후속 강세 후보</h2>${table(cat('후속 강세 후보'), meta, '후속 강세 후보 없음')}
+<h2>${N(7)}. 주요 제외 종목</h2>${table(excl, meta, '제외 종목 없음')}
 <p class="note">판정은 매수·매도 권유가 아니라 사전에 정한 조건의 점검 결과입니다. 기준값과 검증 결과는 대시보드 설정·검증 화면에서 확인합니다.</p>
 </main></body></html>`;
 }
@@ -108,9 +118,10 @@ function renderMarkdown(snap, { redactHoldings }) {
   const det = vis.filter(r => r.e.category && !r.e.excluded && r.e.verdict !== '진입 검토' && r.e.verdict !== '판단 보류');
   const cat = k => det.filter(r => r.e.category === k).sort((a, b) => b.e.strength - a.e.strength);
   const excl = vis.filter(r => r.e.category && (r.e.excluded || r.e.verdict === '판단 보류') && !r.held);
-  const tbl = (list, empty) => list.length ? ['| 티커 | 전일 판단 → 오늘 판단 | 가장 강한 근거 | 가장 큰 위험 | 다음 확인 조건 | 출처 |', '|---|---|---|---|---|---|',
-    ...list.map(r => `| **${cell(r.t)}** | ${cell(r.e.prevVerdict || '없음')} → **${cell(r.e.verdict)}** | ${cell(strongest(r.e))} | ${cell(biggestRisk(r.e))} | ${cell(nextCheck(r.e))} | ${cell(source(r, meta))} |`)].join('\n') : `_${empty}_`;
+  const tbl = (list, empty, k) => list.length ? ['| 티커 | 전일 판단 → 오늘 판단 | 가장 강한 근거 | 가장 큰 위험 | 다음 확인 조건 | 출처 |', '|---|---|---|---|---|---|',
+    ...list.map(r => `| **${cell(r.t)}**${k ? `<br>${cell(capTxt(r.f, k))}` : ''} | ${cell(r.e.prevVerdict || '없음')} → **${cell(r.e.verdict)}** | ${cell(strongest(r.e))} | ${cell(biggestRisk(r.e))} | ${cell(nextCheck(r.e))} | ${cell(source(r, meta))} |`)].join('\n') : `_${empty}_`;
   const stale = st.code !== 'ok' && st.code !== 'zero';
+  const SM = smallRows(snap, vis), N = k => SM ? k + 1 : k, SC = snap.config.smallcap;
   return `# Surge Desk 일일 브리핑 — ${snap.tradingDay}
 
 > **상태: ${st.label}** — ${cell(st.message)}
@@ -124,7 +135,7 @@ function renderMarkdown(snap, { redactHoldings }) {
 | 생성 시각 | ${cell(snap.generatedAt)} |
 | 감시 범위 | 미국 거래소 보통주 ${meta.universeN}종목 (ETF·ETN·ADR·우선주·워런트·OTC 제외) |
 ${meta.limits ? `| 데이터 한계 | ${cell(meta.limits)} |\n` : ''}
-**요약:** 보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'} · 신규 진입 검토 ${entry.length}건 · 매집 의심 ${cat('매집 의심').length} · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}
+**요약:** 보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'} · 신규 진입 검토 ${entry.length}건${SM ? ` · 소형주 포착 ${SM.length}` : ''} · 매집 의심 ${cat('매집 의심').length} · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}
 
 ## 1. 보유 종목 중 판단 변경
 ${redactHoldings ? `_공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료)._` : tbl(holdChanged, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `\n\n판단 유지: ${holdSame.map(r => `${r.t} ${r.e.verdict}`).join(' · ')}` : '')}
@@ -132,19 +143,22 @@ ${redactHoldings ? `_공개본에서는 보유 종목을 표시하지 않습니�
 ## 2. 신규 진입 검토
 ${tbl(entry, '오늘 진입 검토 후보 없음')}
 
-## 3. 매집 의심 (돌파 전 — 진입 신호 아님)
+${SM ? `## 3. 소형주 (시총 ${Math.round(SC.maxMcapKrw / 1e8).toLocaleString('en-US')}억원 이하)
+${smallNote(snap, SM.length, true)}${tbl(SM.slice(0, SC.maxShow), '오늘 포착된 소형주 없음', SC.krwPerUsd)}
+
+` : ''}## ${N(3)}. 매집 의심 (돌파 전 — 진입 신호 아님)
 ${accNote(cat('매집 의심'), true)}${tbl(cat('매집 의심').slice(0, ACC_MAX), '매집 의심 없음')}
 
-## 4. 초기 신호
+## ${N(4)}. 초기 신호
 ${tbl(cat('초기 신호'), '초기 신호 없음')}
 
-## 5. 당일 급등
+## ${N(5)}. 당일 급등
 ${tbl(cat('당일 급등'), '당일 급등 없음')}
 
-## 6. 후속 강세 후보
+## ${N(6)}. 후속 강세 후보
 ${tbl(cat('후속 강세 후보'), '후속 강세 후보 없음')}
 
-## 7. 주요 제외 종목
+## ${N(7)}. 주요 제외 종목
 ${tbl(excl, '제외 종목 없음')}
 
 ---

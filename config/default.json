@@ -23,6 +23,7 @@
     "followRetMin": -0.03,
     "useZscore": false
   },
+  "smallcap": { "_note": "시총 상한(원) 이하 소형주는 별도 기준으로 감시. 시총 = 발행주식수 × 종가(근사)", "enabled": true, "maxMcapKrw": 50000000000, "krwPerUsd": 1450, "minPrice": 0.5, "minDollarVol": 300000, "maxShow": 25 },
   "liquidity": { "minDollarVol": 5000000, "maxSpreadPct": 0.6, "minRegularDollarVolAfterPremarket": 3000000 },
   "entry": {
     "maxExtensionPct": 6.0,

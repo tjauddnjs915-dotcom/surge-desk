@@ -125,11 +125,14 @@
     return out;
   }
 
+  // 소형주: 시총이 상한(원 → 달러 환산) 이하. 유동성·최소 주가는 소형주 기준 적용
+  function isSmall(f, c) { const S = c.smallcap; return !!(S && S.enabled && f.marketCap != null && f.marketCap <= S.maxMcapKrw / S.krwPerUsd); }
   function exclusion(f, c) {
     if (!c.features.riskFilter) return null;
     const r = [];
+    if (isSmall(f, c)) c = Object.assign({}, c, { liquidity: Object.assign({}, c.liquidity, { minDollarVol: c.smallcap.minDollarVol }), universe: Object.assign({}, c.universe, { minPrice: c.smallcap.minPrice }) });
     if (f.halted) r.push(`거래정지${f.haltReason ? ` (${f.haltReason})` : ''}`);
-    if (f.avgDollarVol20 != null && f.avgDollarVol20 < c.liquidity.minDollarVol) r.push(`평균 거래대금 $${(f.avgDollarVol20 / 1e6).toFixed(1)}M < 기준 $${(c.liquidity.minDollarVol / 1e6).toFixed(0)}M`);
+    if (f.avgDollarVol20 != null && f.avgDollarVol20 < c.liquidity.minDollarVol) r.push(`평균 거래대금 $${(f.avgDollarVol20 / 1e6).toFixed(2)}M < 기준 $${(c.liquidity.minDollarVol / 1e6).toFixed(1)}M`);
     if (f.spreadPct != null && f.spreadPct > c.liquidity.maxSpreadPct) r.push(`호가 스프레드 ${f.spreadPct}% > 기준 ${c.liquidity.maxSpreadPct}%`);
     if (f.premarket && f.premarket.chg >= 0.1 && f.regularDollarVol < c.liquidity.minRegularDollarVolAfterPremarket) r.push('장전 급등 후 정규장 유동성 부족');
     if (f.close < c.universe.minPrice) r.push(`주가 $${f.close} < 최소 $${c.universe.minPrice}`);
@@ -251,5 +254,5 @@
     return e;
   }
 
-  return { run, evaluate, classify, strength, PLABEL, pct, px };
+  return { run, evaluate, classify, strength, isSmall, PLABEL, pct, px };
 });
