@@ -80,7 +80,10 @@ const pick = key => cand.sort((x, y) => y.train[key] - x.train[key]).slice(0, 5)
 const pickDump = () => cand.sort((x, y) => x.train.dump - y.train.dump).slice(0, 5).map(c => ({ rule: c.cs.map(x => x.t).join(' & '), train: c.train, test: stat(Bk.filter(e => pass(e, c.cs))) }));
 const dumpHi = () => cand.sort((x, y) => y.train.dump - x.train.dump).slice(0, 5).map(c => ({ rule: c.cs.map(x => x.t).join(' & '), train: c.train, test: stat(Bk.filter(e => pass(e, c.cs))) }));
 
-const out = { generatedAt: new Date().toISOString(), period: [days[0], days[days.length - 1]], capUsd: CAP, costPct: COST * 100, split: cut, n: ev.length,
+// 앞·뒤 모두 '녹는 비율'이 낮은 쪽으로 일관된 특징을 묶은 고정 필터(임계값은 반올림한 값, 다시 고르지 않음)
+const SAFE = e => e.f.ret0 <= 0.35 && e.f.fade0 >= -0.12 && e.f.vwapPos >= 0 && e.f.turnover <= 5;
+const safe = { rule: 'D0 상승률 ≤ 35% & 고가 대비 종가 ≥ −12% & 종가 ≥ VWAP & 회전율 ≤ 5배', all: stat(ev.filter(SAFE)), front: stat(A.filter(SAFE)), back: stat(Bk.filter(SAFE)), rest: stat(ev.filter(e => !SAFE(e))) };
+const out = { safe, generatedAt: new Date().toISOString(), period: [days[0], days[days.length - 1]], capUsd: CAP, costPct: COST * 100, split: cut, n: ev.length,
   all: stat(ev), front: stat(A), back: stat(Bk), feat, rulesTp: pick('tp'), rulesOc: pick('oc'), rulesSafe: pickDump(), rulesDanger: dumpHi(),
   notes: ['시총 = 현재 발행주식수 × 과거 종가 — 희석으로 주식수가 늘어난 종목은 과거 시총이 실제보다 크게 계산됨(일부 누락).', '상장폐지 종목 미포함(생존 편향) — 실제보다 결과가 좋게 나올 수 있음.', 'T2는 하루 안에 손절과 목표가 모두 닿으면 손절이 먼저라고 가정(보수적). 분봉이 없어 몇 시간 단위 순서는 모름.', `왕복 비용 ${COST * 100}% 가정 — 소형주 호가 간격이 넓으면 더 클 수 있음.`] };
 const o = arg('out', 'reports/daytrade.json'); fs.mkdirSync(path.dirname(o), { recursive: true }); fs.writeFileSync(o, JSON.stringify(out, null, 1));
@@ -102,6 +105,15 @@ ${H}
 ${row('전체', out.all)}
 ${row('앞 기간', out.front)}
 ${row('뒤 기간', out.back)}
+
+## 녹는 날 줄이는 고정 필터: ${safe.rule}
+${H}
+${row('필터 통과 전체', safe.all)}
+${row('통과 · 앞 기간', safe.front)}
+${row('통과 · 뒤 기간', safe.back)}
+${row('필터 탈락', safe.rest)}
+
+① 중앙값: 전체 ${pct(out.all.ocMed / 100)} · 필터 통과 ${pct(safe.all.ocMed / 100)}
 
 ## 앞·뒤 기간 모두 같은 방향으로 갈린 특징 (하위 1/3 → 상위 1/3)
 | 특징 | 기준 | 앞: ② 손익 | 뒤: ② 손익 | 앞: 녹는 비율 | 뒤: 녹는 비율 | 일관된 것 |
