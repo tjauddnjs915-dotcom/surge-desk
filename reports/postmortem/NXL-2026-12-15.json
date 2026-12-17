@@ -1,0 +1,101 @@
+{
+ "T": "NXL",
+ "D0": "2026-12-14",
+ "D1": "2026-12-15",
+ "cause": [
+  "발행주식수 829,400 → 1,236,560 (+49%, 약 60거래일) — 보도 없이도 ATM 등으로 계속 찍어낸 흔적",
+  "D1 프리마켓 최저 -16.7% (04:35 ET) — 정규장 시작 전에 이미 녹음",
+  "D0에 이미 고가 대비 -25.4% 밀려 마감 — 고점에서 대량 매도",
+  "D1 저점이 장 시작 30분 안(09:30 ET)에 나옴 — 시초가 투매"
+ ],
+ "segments": {
+  "reg0": {
+   "n": 352,
+   "open": 1.88,
+   "close": 1.4399,
+   "high": 1.93,
+   "highAt": "09:36",
+   "low": 1.2,
+   "lowAt": "14:58",
+   "vol": 1916042.2280360002,
+   "dv": 3050178.4277819237
+  },
+  "ah0": {
+   "n": 140,
+   "open": 1.42,
+   "close": 1.33,
+   "high": 1.68,
+   "highAt": "16:39",
+   "low": 1.32,
+   "lowAt": "19:16",
+   "vol": 108354.6613,
+   "dv": 159631.520852
+  },
+  "pre1": {
+   "n": 137,
+   "open": 1.35,
+   "close": 1.2,
+   "high": 1.57,
+   "highAt": "08:28",
+   "low": 1.2,
+   "lowAt": "04:35",
+   "vol": 595034.605798,
+   "dv": 838139.9322127431
+  },
+  "reg1": {
+   "n": 326,
+   "open": 1.24,
+   "close": 1.58,
+   "high": 1.59,
+   "highAt": "15:59",
+   "low": 1.2,
+   "lowAt": "09:30",
+   "vol": 715572.5375939999,
+   "dv": 1007960.679854401
+  },
+  "first30": {
+   "n": 29,
+   "open": 1.24,
+   "close": 1.32,
+   "high": 1.4198,
+   "highAt": "09:40",
+   "low": 1.2,
+   "lowAt": "09:30",
+   "vol": 153991.85272,
+   "dv": 207838.9427299059
+  }
+ },
+ "f0": {
+  "ret": -0.08280254777070073,
+  "rvol": 3.415550347650962,
+  "fade": -0.2538860103626943,
+  "vwapPos": -0.09530690456744362,
+  "mcap": 1780646.4,
+  "turnover": 4.514208610881177
+ },
+ "meltRisk": null,
+ "spikes": [
+  {
+   "d": "2026-10-01",
+   "r": 0.764018691588785
+  },
+  {
+   "d": "2026-12-10",
+   "r": 0.42622950819672134
+  }
+ ],
+ "sharesOld": 829400,
+ "sharesNow": 1236560,
+ "social": null,
+ "news": [
+  {
+   "ts": "2026-12-15T19:58:00Z",
+   "et": "2026-12-15 14:58 ET",
+   "title": "U.S. Medical, Dental and Hospital Equipment Wholesale Distribution Industry Revenue Forecast to Reach $488.1 Billion by 2033, Profiling Henry Schein, Owens & Minor & Other Key Players",
+   "publisher": "GlobeNewswire Inc.",
+   "cat": "other",
+   "rumor": false,
+   "url": "https://www.globenewswire.com/news-release/2026/12/15/3422091/28124/en/u-s-medical-dental-and-hospital-equipment-wholesale-distribution-industry-revenue-forecast-to-reach-488-1-billion-by-2033-profiling-henry-schein-owens-minor-other-key-players.html"
+  }
+ ]
+}
