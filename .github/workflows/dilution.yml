@@ -1,0 +1,60 @@
+# 희석 이력 검증: 급등일 직전 60거래일 발행주식수 증가율 vs 다음 날 녹는 비율 → reports/dilution.md
+# 수동 실행: Actions 탭 → surge-desk-dilution. 매주 토요일 자동 실행(이어 받기).
+name: surge-desk-dilution
+on:
+  schedule:
+    - cron: '53 15 * * 6'
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: '발행주식수를 새로 받는 데 쓸 최대 시간(분)'
+        default: '150'
+permissions:
+  contents: write
+concurrency:
+  group: surge-shares
+  cancel-in-progress: false
+jobs:
+  dilution:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 일봉 캐시 복원(읽기 전용)
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-dilution-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 발행주식수 캐시 복원
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/shares
+          key: shares-${{ github.run_id }}
+          restore-keys: shares-
+      - name: 사건 목록
+        run: |
+          node pipeline/daytrade.js --out /tmp/a.json --events .cache/ev20.json
+          node pipeline/daytrade.js --minret 0.1 --maxret 0.2 --out /tmp/b.json --events .cache/ev10.json
+      - name: 발행주식수 수집·검증
+        run: node pipeline/sharehist.js --events .cache/ev20.json,.cache/ev10.json --budget ${{ github.event.inputs.budget || '60' }} --out reports/dilution.json --md reports/dilution.md
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          POLYGON_RATE_PER_MIN: '5'
+      - name: 발행주식수 캐시 저장
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/shares
+          key: shares-${{ github.run_id }}
+      - name: 결과 커밋
+        run: |
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/dilution.json reports/dilution.md
+          git diff --cached --quiet && exit 0
+          git commit -m "희석 이력 검증 갱신 (실데이터)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
