@@ -1,0 +1,45 @@
+# 급락 사후 분석: Actions 탭 → surge-desk-postmortem → Run workflow → 티커와 급락한 날짜 입력. 결과는 reports/postmortem/<티커>-<날짜>.md
+name: surge-desk-postmortem
+on:
+  workflow_dispatch:
+    inputs:
+      ticker:
+        description: '티커 (예: NXL)'
+        required: true
+      date:
+        description: '급락한 날 (미국 거래일, 예: 2026-12-16)'
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: surge-postmortem
+  cancel-in-progress: false
+jobs:
+  postmortem:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-postmortem-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 사후 분석
+        run: node pipeline/postmortem.js --ticker "$TICKER" --date "$DAY"
+        env:
+          TICKER: ${{ github.event.inputs.ticker }}
+          DAY: ${{ github.event.inputs.date }}
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          POLYGON_RATE_PER_MIN: '5'
+      - name: 결과 커밋
+        run: |
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/postmortem
+          git diff --cached --quiet && exit 0
+          git commit -m "사후 분석: ${{ github.event.inputs.ticker }} ${{ github.event.inputs.date }}"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done

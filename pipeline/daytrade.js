@@ -7,6 +7,7 @@ const cal = require('../engine/calendar');
 const { meltRisk } = require('../engine/meltrisk');
 const CACHE = process.env.SURGE_CACHE || path.join(__dirname, '..', '.cache');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+const MINRET = Number(arg('minret', 0.2)), MAXRET = Number(arg('maxret', 5));
 const CAP = Number(arg('cap', 34)) * 1e6, COST = Number(arg('cost', 1.0)) / 100; // 왕복 비용(스프레드·슬리피지·수수료) 기본 1%
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 const med = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -28,7 +29,7 @@ for (const [T, B] of Object.entries(bars)) {
   const sh = shares[T];
   for (let i = 61; i < B.length - 1; i++) {
     const b = B[i], p = B[i - 1], n = B[i + 1];
-    const mc = b.c * sh, ret = b.c / p.c - 1; if (mc > CAP || b.c < 0.5 || ret < 0.2) continue;
+    const mc = b.c * sh, ret = b.c / p.c - 1; if (mc > CAP || b.c < 0.5 || ret < MINRET || ret >= MAXRET) continue;
     const P = B.slice(i - 20, i), av = mean(P.map(x => x.v)); if (!av || b.v < 3 * av) continue;
     const dv = b.vw * b.v; if (dv < 1e6) continue;
     if (n.o / b.c > 3 || n.o / b.c < 1 / 3 || ret > 5) continue; // 분할·자료 오류 의심 제외
@@ -84,7 +85,7 @@ const dumpHi = () => cand.sort((x, y) => y.train.dump - x.train.dump).slice(0, 5
 
 // 앞·뒤 모두 '녹는 비율'이 낮은 쪽으로 일관된 특징을 묶은 고정 필터(임계값은 반올림한 값, 다시 고르지 않음)
 const SAFE = e => e.f.ret0 <= 0.35 && e.f.fade0 >= -0.12 && e.f.vwapPos >= 0 && e.f.turnover <= 5;
-const lvl = e => meltRisk({ ret: e.f.ret0, fade: e.f.fade0, vwapPos: e.f.vwapPos, turnover: e.f.turnover, rvol: e.f.rvol0 }).level;
+const lvl = e => meltRisk({ ret: e.f.ret0, fade: e.f.fade0, vwapPos: e.f.vwapPos, turnover: e.f.turnover, rvol: e.f.rvol0 }, { minRet: MINRET }).level;
 const byLevel = {}; for (const L of ['낮음', '보통', '높음']) byLevel[L] = { all: stat(ev.filter(e => lvl(e) === L)), front: stat(A.filter(e => lvl(e) === L)), back: stat(Bk.filter(e => lvl(e) === L)) };
 const safe = { rule: 'D0 상승률 ≤ 35% & 고가 대비 종가 ≥ −12% & 종가 ≥ VWAP & 회전율 ≤ 5배', all: stat(ev.filter(SAFE)), front: stat(A.filter(SAFE)), back: stat(Bk.filter(SAFE)), rest: stat(ev.filter(e => !SAFE(e))) };
 // 작업 의심(가격 쪽 항목만): 반복 급등 · 초소형
@@ -104,7 +105,7 @@ const md = arg('md'); if (md) {
   const F = Object.entries(feat).filter(([, x]) => x.consistTp || x.consistDump).map(([k, x]) => `| ${x.label} | ≤ ${x.lo} / ≥ ${x.hi} | ${pct(x.front.low.tp / 100)} → ${pct(x.front.high.tp / 100)} | ${pct(x.back.low.tp / 100)} → ${pct(x.back.high.tp / 100)} | ${x.front.low.dump}% → ${x.front.high.dump}% | ${x.back.low.dump}% → ${x.back.high.dump}% | ${[x.consistTp ? '손익' : '', x.consistDump ? '녹는 비율' : ''].filter(Boolean).join('·')} |`);
   fs.writeFileSync(md, `# 소형주 단타 연구 — 급등 다음 날 하루 거래
 
-기간 ${days[0]} ~ ${days[days.length - 1]} · 시총 $${CAP / 1e6}M 이하 · D0 +20% 이상 & 거래량 3배 이상 & 거래대금 $1M 이상 · 왕복 비용 ${COST * 100}% · 앞/뒤 분할 ${cut}
+기간 ${days[0]} ~ ${days[days.length - 1]} · 시총 $${CAP / 1e6}M 이하 · D0 +${Math.round(MINRET * 100)}%${MAXRET < 5 ? `~${Math.round(MAXRET * 100)}%` : ' 이상'} & 거래량 3배 이상 & 거래대금 $1M 이상 · 왕복 비용 ${COST * 100}% · 앞/뒤 분할 ${cut}
 
 알림은 D0 장 마감 뒤(한국 15시)에 오므로 D1 시가 이후 거래만 평가. '녹는 날' = D1 시가 갭 −15% 이하 또는 D0 종가 대비 −25% 이하(유상증자·ATM 덤핑에서 흔한 모양).
 
