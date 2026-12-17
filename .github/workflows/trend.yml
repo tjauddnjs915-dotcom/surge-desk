@@ -1,0 +1,28 @@
+# 종목 추세 점검(일회성): Actions 탭 → surge-desk-trend → 티커 입력(쉼표 구분). 결과는 실행 기록(로그)에만 남고 저장소에 커밋하지 않음.
+name: surge-desk-trend
+on:
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: '티커 (쉼표 구분, 예: DNA,MRAM)'
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: surge-trend
+  cancel-in-progress: false
+jobs:
+  trend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 추세 점검
+        run: node pipeline/trend.js --tickers "$TICKERS"
+        env:
+          TICKERS: ${{ github.event.inputs.tickers }}
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          POLYGON_RATE_PER_MIN: '5'
