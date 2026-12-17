@@ -57,6 +57,8 @@ const seg = (M, a, b) => { const S = M.filter(x => x.m >= a && x.m < b); if (!S.
   if (near.some(n => n.cat === 'delisting_notice')) cause.push('상장유지 미달 통지 보도');
   if (sharesNow && sharesOld && sharesNow / sharesOld >= 1.2) cause.push(`발행주식수 ${Math.round(sharesOld).toLocaleString()} → ${Math.round(sharesNow).toLocaleString()} (+${Math.round((sharesNow / sharesOld - 1) * 100)}%, 약 60거래일) — 보도 없이도 ATM 등으로 계속 찍어낸 흔적`);
   if (s.ah0 && b0 && s.ah0.low < b0.c * 0.85) cause.push(`D0 장 마감 뒤 시간외에서 이미 ${pct(s.ah0.low / b0.c - 1)}까지 하락(최저 ${s.ah0.lowAt} ET) — 장 마감 뒤 나온 소식·물량`);
+  if (s.ah0 && b0 && s.ah0.high > b0.c * 1.3) cause.unshift(`D0 장 마감 뒤 시간외에서 ${pct(s.ah0.high / b0.c - 1)}까지 급등(${s.ah0.highAt} ET, 거래량 ${Math.round(s.ah0.vol).toLocaleString()} = 정규장의 ${b0.v ? (s.ah0.vol / b0.v).toFixed(1) : '—'}배)${near.filter(n => n.ts >= D0 + 'T20:00').length ? '' : ' · 관련 뉴스 없음'} — 시간외 펌핑 후 정규장 덤핑 모양`);
+  if (s.pre1 && s.ah0 && s.reg1 && s.pre1.high > s.reg1.close * 1.5) cause.splice(1, 0, `D1 프리마켓 고점 ${$(s.pre1.high)} (${s.pre1.highAt} ET) → 정규장 종가 ${$(s.reg1.close)} (${pct(s.reg1.close / s.pre1.high - 1)}) — 시간외에 산 매수자에게 물량을 넘긴 흐름`);
   if (s.pre1 && b0 && s.pre1.low < b0.c * 0.85) cause.push(`D1 프리마켓 최저 ${pct(s.pre1.low / b0.c - 1)} (${s.pre1.lowAt} ET) — 정규장 시작 전에 이미 녹음`);
   if (f0 && !near.length && f0.rvol >= 3) cause.push('D0 급등에 뉴스가 없었음 — 재료 없이 끌어올린 뒤 차익 매물(펌프 후 덤프) 모양');
   if (f0 && f0.fade <= -0.2) cause.push(`D0에 이미 고가 대비 ${pct(f0.fade)} 밀려 마감 — 고점에서 대량 매도`);
