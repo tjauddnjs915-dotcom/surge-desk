@@ -183,6 +183,7 @@
       else if (!cls.category) { verdict = '관망'; reason = '포착 조건 미충족'; }
       else if (cls.category === '매집 의심') { verdict = '관망'; reason = `돌파 전 — 기준가 ${px(f.accum.baseHigh)} 돌파와 거래량 확인 전까지 진입 아님`; }
       else if (conflict) { verdict = '판단 보류'; reason = `근거 충돌 — ${P.filter(k => pl[k].s >= 2).map(k => PLABEL[k]).join(', ')} 강세 vs ${P.filter(k => pl[k].s <= -2).map(k => PLABEL[k]).join(', ')} 약세`; }
+      else if (lv.entryLo == null) { verdict = '관망'; reason = '돌파 기준 가격 없음 — 진입 가격대 산출 불가'; }
       else if (c.features.chaseFilter && lv.ext != null && lv.ext * 100 > c.entry.maxExtensionPct) { verdict = '관망'; reason = `현재가는 돌파 구간에서 ${pct(lv.ext)} 벌어져 손익비가 낮음`; }
       else if (c.features.chaseFilter && (lv.rr == null || lv.rr < c.entry.minRewardRisk)) { verdict = '관망'; reason = lv.rr == null ? '무효화·저항 가격 산출 불가' : `손익비 ${lv.rr.toFixed(1)} : 1로 기준 미달`; }
       else if (blackout) { verdict = '관망'; reason = `실적 발표 D-${f.earningsInDays} — 이벤트 후 재평가`; }
