@@ -137,6 +137,43 @@ async function newsCatalysts(end) {
 // 7) 업종 대체 경로: SEC를 못 쓰면 종목 상세(sic_code)를 실행당 일부씩 받아 누적
 async function detailSector(t) { const j = await poly(`/v3/reference/tickers/${encodeURIComponent(t)}`); const r = j.results || {}, sic = r.sic_code; return { sic: sic || null, sector: sicSector(sic), via: 'massive', shares: r.weighted_shares_outstanding || r.share_class_shares_outstanding || null, sharesAt: new Date().toISOString().slice(0, 10) }; }
 // 시가총액: Nasdaq 종목 스크리너(키 불필요, 1회 호출로 전 종목) → 실패 시 Massive 종목 정보의 발행주식수로 보충
+// 녹을 위험 보조 신호용: 특정 날짜 기준 발행주식수(영구 캐시), 장 마감 뒤 시간외(16:00–20:00 ET) 1분봉 요약
+const ETF = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const etMin = t => { const [h, m] = ETF.format(new Date(t)).split(':').map(Number); return h * 60 + m; };
+async function sharesAt(T, d) {
+  const k = `melt/shares/${T}/${d}.json`, c = cget(k); if (c) return c.shares;
+  const r = (await poly(`/v3/reference/tickers/${encodeURIComponent(T)}?date=${d}`)).results || {};
+  const s = r.weighted_shares_outstanding || r.share_class_shares_outstanding || null; cput(k, { shares: s }); return s;
+}
+async function afterHours(T, d) {
+  const j = await poly(`/v2/aggs/ticker/${encodeURIComponent(T)}/range/1/minute/${d}/${d}?adjusted=true&sort=asc&limit=50000`);
+  const A = (j.results || []).filter(b => { const m = etMin(b.t); return m >= 960 && m < 1200; });
+  if (!A.length) return { n: 0 };
+  const hi = A.reduce((p, x) => x.h > p.h ? x : p);
+  return { n: A.length, high: hi.h, at: ETF.format(new Date(hi.t)), vol: A.reduce((s, x) => s + x.v, 0), last: A[A.length - 1].c };
+}
+async function meltExtras({ end, tickers, small, newsBy }) {
+  let tClose = Date.parse(end + 'T20:00:00Z'); if (etMin(tClose) !== 960) tClose += 3600e3; // 16:00 ET (서머타임 보정)
+  const day = T => { const B = tickers[T].bars, L = B[B.length - 1], P = B.slice(-21, -1), av = P.length ? P.reduce((a, b) => a + b.v, 0) / P.length : 0; return L.d === end && B.length > 1 ? { L, ret: L.c / B[B.length - 2].c - 1, rvol: av ? L.v / av : null } : null; };
+  const S = Object.keys(tickers).filter(small).map(T => [T, day(T)]).filter(x => x[1]);
+  const hot = x => (x[1].rvol || 0) + Math.abs(x[1].ret) * 20;
+  // (1) 급등일(+20%·거래량 3배): 60거래일 새 발행주식수 변화
+  const old = cal.tradingDaysBack(end, 61)[0]; let ns = 0, na = 0;
+  for (const [T, x] of S.filter(x => x[1].ret >= 0.2 && (x[1].rvol == null || x[1].rvol >= 3)).sort((a, b) => b[1].ret - a[1].ret).slice(0, Number(process.env.MELT_SHARE_LOOKUPS || 8))) {
+    try { const a = await sharesAt(T, old), b = await sharesAt(T, end); const m = tickers[T].meta.melt = tickers[T].meta.melt || {}; m.sharesOld = a; m.sharesNow = b; m.sharesRatio = a && b ? b / a : null; ns++; } catch (e) { if (e.status === 401 || e.status === 403) break; }
+  }
+  // (2) 오늘 움직인 소형주: 장 마감 뒤 시간외 급등 여부
+  for (const [T, x] of S.filter(x => x[1].ret >= 0.05 || (x[1].rvol || 0) >= 2).sort((a, b) => hot(b) - hot(a)).slice(0, Number(process.env.MELT_AH_LOOKUPS || 12))) {
+    try {
+      const a = await afterHours(T, end); if (!a.n) continue;
+      const news = (newsBy[T] || []).some(n => Date.parse(n.ts) >= tClose);
+      const m = tickers[T].meta.melt = tickers[T].meta.melt || {};
+      m.ah = { up: a.high / x.L.c - 1, high: a.high, at: a.at, last: a.last, vol: a.vol, volX: x.L.v ? a.vol / x.L.v : null, news }; na++;
+    } catch (e) { if (e.status === 401 || e.status === 403) break; }
+  }
+  log(`녹을 위험 보조: 발행주식수 비교 ${ns}종목 · 시간외 확인 ${na}종목`);
+}
+
 async function nasdaqCaps() {
   const c = cget('caps/nasdaq.json', 1); if (c) return c;
   const r = await fetch('https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true', { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/' }, signal: AbortSignal.timeout(30000) });
@@ -200,6 +237,7 @@ async function collect({ end, cfg, portfolio }) {
     if (hot && process.env.POLYGON_NBBO === '1') { try { const q = (await poly(`/v2/last/nbbo/${u.ticker}`)).results; if (q?.P && q?.p) tk.quotes[end] = { spreadPct: Math.round((q.P - q.p) / ((q.P + q.p) / 2) * 1e4) / 100 }; } catch { } }
     tickers[u.ticker] = tk;
   }
+  if (SC) { try { await meltExtras({ end, tickers, newsBy, small: T => { const t = tickers[T], L = t.bars[t.bars.length - 1]; return t.meta.sharesOut && L.c * t.meta.sharesOut <= scMax && L.c >= SC.minPrice; } }); } catch (e) { log(`녹을 위험 보조 신호 실패: ${e.message.slice(0, 120)}`); } }
   log(`후보 ${hotN}종목 공시·뉴스 조회 (재료 미확보 ${failN})${SC ? ` · 소형주(시총 ≤ $${(scMax / 1e6).toFixed(0)}M) ${smallN}종목 — 시총 출처 ${capsVia || 'Massive 발행주식수(일부)'}` : ''}`);
   const from = days[0]; const sector = {};
   for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, from, end));

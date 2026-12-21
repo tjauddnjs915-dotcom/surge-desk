@@ -9,8 +9,9 @@ const { meltRisk } = require('../engine/meltrisk');
 const { pumpSuspect } = require('../engine/pumpwatch');
 // 단타 연구 결과(reports/daytrade.json)의 단계별 '녹는 날' 비율 — 없으면 비율 없이 단계만
 let MELT = null; try { MELT = require('../reports/daytrade.json').byLevel; } catch { }
-const melt = f => meltRisk({ ret: f.ret1, fade: f.fadeFromHigh, vwapPos: f.vwapPos, turnover: f.marketCap ? f.dollarVol / f.marketCap : null, rvol: f.rvol });
-const meltTxt = f => { const m = melt(f); if (!m) return ''; const r = MELT && MELT[m.level] && MELT[m.level].all.n ? ` (과거 ${MELT[m.level].all.n}건 중 다음 날 녹음 ${Math.round(MELT[m.level].all.dump)}%)` : ''; return ` · 녹을 위험 ${m.level}${r}${m.flags.length ? ': ' + m.flags.join(', ') : ''}`; };
+const melt = f => { const x = f.meltx || {}; return meltRisk({ ret: f.ret1, fade: f.fadeFromHigh, vwapPos: f.vwapPos, turnover: f.marketCap ? f.dollarVol / f.marketCap : null, rvol: f.rvol, sharesRatio: x.sharesRatio, ahUp: x.ah && x.ah.up, ahNews: x.ah && x.ah.news }); };
+const DIL = (() => { try { const r = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'reports', 'dilution.json'))).rows.find(x => x.band === '+20% 이상' && x.name === '50% 이상'); return r && r.all.n ? r.all : null; } catch { return null; } })();
+const meltTxt = f => { const m = melt(f); if (!m) return ''; const r = m.ahPump ? ' (시간외 펌핑 모양 — 여러 건 검증 전 신호)' : m.dil && DIL ? ` (주식수 +50% 이상 급등일 과거 ${DIL.n}건 중 다음 날 녹음 ${Math.round(DIL.dump * 100)}%)` : MELT && MELT[m.level] && MELT[m.level].all.n ? ` (과거 ${MELT[m.level].all.n}건 중 다음 날 녹음 ${Math.round(MELT[m.level].all.dump)}%)` : ''; return ` · 녹을 위험 ${m.level}${r}${m.flags.length ? ': ' + m.flags.join(', ') : ''}`; };
 const capTxt = (f, k) => (f.marketCap == null ? '시총 미확인' : `시총 $${(f.marketCap / 1e6).toFixed(1)}M (약 ${Math.round(f.marketCap * k / 1e8).toLocaleString('en-US')}억원)`) + meltTxt(f);
 // 작업 의심: 소형주 중 펌핑 모양 2개 이상(초소형만으로는 해당 안 됨). 점수 → 녹을 위험 낮은 순
 function pumpRows(snap, vis) {
@@ -23,9 +24,9 @@ const pumpNote = (snap, n, md) => { const m = snap.meta; const t = `세력·홍�
 function smallRows(snap, vis) {
   const S = snap.config.smallcap; if (!S || !S.enabled) return null;
   const g = r => r.e.verdict === '진입 검토' ? 0 : r.e.excluded || r.e.verdict === '판단 보류' ? 2 : 1;
-  return vis.filter(r => r.e.category && !r.held && D.isSmall(r.f, snap.config)).sort((a, b) => g(a) - g(b) || b.e.strength - a.e.strength);
+  return vis.filter(r => (r.e.category || (melt(r.f) || {}).ahPump) && !r.held && D.isSmall(r.f, snap.config)).sort((a, b) => g(a) - g(b) || b.e.strength - a.e.strength);
 }
-const smallNote = (snap, n, md) => { const S = snap.config.smallcap, m = snap.meta; const t = `시총 ${Math.round(S.maxMcapKrw / 1e8).toLocaleString('en-US')}억원(약 $${(S.maxMcapKrw / S.krwPerUsd / 1e6).toFixed(0)}M, 환율 ${S.krwPerUsd}원 가정) 이하에서 오늘 포착된 종목. 소형주 기준: 주가 $${S.minPrice} 이상 · 평균 거래대금 $${(S.minDollarVol / 1e6).toFixed(1)}M 이상. 시총 출처: ${m.capsSource || '미확보'}. 소형주는 유상증자·ATM 희석과 상장폐지 위험이 커서 '희석' 위험을 먼저 보세요. '녹을 위험'은 오늘 +20% 이상·거래량 3배 이상 급등한 종목에만 붙는 다음 날 급락(갭 −15% 이하 또는 −25% 이하) 가능성 3단계예요. 낮음이어도 다음 날 하루 거래 수익은 검증되지 않았어요.${n > S.maxShow ? ` 전체 ${n}종목 중 ${S.maxShow}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
+const smallNote = (snap, n, md) => { const S = snap.config.smallcap, m = snap.meta; const t = `시총 ${Math.round(S.maxMcapKrw / 1e8).toLocaleString('en-US')}억원(약 $${(S.maxMcapKrw / S.krwPerUsd / 1e6).toFixed(0)}M, 환율 ${S.krwPerUsd}원 가정) 이하에서 오늘 포착된 종목. 소형주 기준: 주가 $${S.minPrice} 이상 · 평균 거래대금 $${(S.minDollarVol / 1e6).toFixed(1)}M 이상. 시총 출처: ${m.capsSource || '미확보'}. 소형주는 유상증자·ATM 희석과 상장폐지 위험이 커서 '희석' 위험을 먼저 보세요. '녹을 위험'은 오늘 +20% 이상·거래량 3배 이상 급등한 종목에만 붙는 다음 날 급락(갭 −15% 이하 또는 −25% 이하) 가능성 3단계예요. 여기에 두 신호를 더 봐요: 급등일에 60거래일 새 발행주식수가 +50% 이상이면 '높음', 급등일이 아니어도 장 마감 뒤 시간외에서 뉴스 없이 +30% 이상 뛰었으면 '높음'(시간외 펌핑 모양 — 아직 여러 건 검증 전). 낮음이어도 다음 날 하루 거래 수익은 검증되지 않았어요.${n > S.maxShow ? ` 전체 ${n}종목 중 ${S.maxShow}개만 표시.` : ''}`; return md ? `_${t}_\n\n` : `<p class="note">${t}</p>`; };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const RISK_ORDER = ['거래정지', '희석', '추격 위험', '임박한 실적', '근거 충돌', '재료 신뢰도', '유지력', '손익비', '데이터 부족'];
 
