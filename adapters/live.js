@@ -186,20 +186,15 @@ function capsFrom(rows, out = {}) {
   return out;
 }
 async function nasdaqCaps() {
-  const c = cget('caps/nasdaq.json', 1); if (c) return { caps: c, via: 'Nasdaq 스크리너' };
-  const errs = [];
-  for (let k = 0; k < 2; k++) {
-    try { const out = capsFrom(await nasdaqRows('', 90000)); if (Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); return { caps: out, via: 'Nasdaq 스크리너' }; } errs.push(`전체 응답 부족 ${Object.keys(out).length}종목`); }
-    catch (e) { errs.push(`전체 ${e.name === 'TimeoutError' ? '시간 초과' : e.message}`); }
-    await sleep(5000 * (k + 1));
-  }
-  const out = {}, okEx = [];
-  for (const ex of ['nasdaq', 'nyse', 'amex']) {
-    for (let k = 0; k < 2; k++) { try { capsFrom(await nasdaqRows(`&exchange=${ex}`, 60000), out); okEx.push(ex); break; } catch (e) { if (k) errs.push(`${ex} ${e.name === 'TimeoutError' ? '시간 초과' : e.message}`); await sleep(3000); } }
-  }
-  if (okEx.length === 3 && Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); log(`시총 데이터: 거래소별로 나눠 받음 (${Object.keys(out).length}종목)`); return { caps: out, via: 'Nasdaq 스크리너' }; }
-  const old = cget('caps/nasdaq.json', 7);
-  if (old) { const age = Math.round((Date.now() - fs.statSync(cfile('caps/nasdaq.json')).mtimeMs) / 864e5); log(`시총 데이터 새로 받기 실패(${errs.join('; ')}) → ${age}일 전 캐시 사용`); return { caps: old, via: `Nasdaq 스크리너(${age}일 전 자료)` }; }
+  const c = cget('caps/nasdaq.json', 1); if (c) return { caps: c, via: 'Nasdaq 스크리너', age: 0 };
+  const errs = [], why = e => e.name === 'TimeoutError' ? '시간 초과' : e.message;
+  try { const out = capsFrom(await nasdaqRows('', 60000)); if (Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); return { caps: out, via: 'Nasdaq 스크리너', age: 0 }; } errs.push(`전체 응답 부족 ${Object.keys(out).length}종목`); }
+  catch (e) { errs.push(`전체 ${why(e)}`); }
+  const out = {}; let okEx = 0;
+  for (const ex of ['nasdaq', 'nyse', 'amex']) { try { capsFrom(await nasdaqRows(`&exchange=${ex}`, 30000), out); okEx++; } catch (e) { errs.push(`${ex} ${why(e)}`); if (!okEx) break; } } // 첫 거래소부터 안 되면 나머지도 생략
+  if (okEx === 3 && Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); log(`시총 데이터: 거래소별로 나눠 받음 (${Object.keys(out).length}종목)`); return { caps: out, via: 'Nasdaq 스크리너', age: 0 }; }
+  const old = cget('caps/nasdaq.json', Number(process.env.CAPS_MAX_AGE_DAYS || 30));
+  if (old) { const age = Math.round((Date.now() - fs.statSync(cfile('caps/nasdaq.json')).mtimeMs) / 864e5); log(`시총 데이터 새로 받기 실패(${errs.join('; ')}) → ${age}일 전 캐시 사용`); return { caps: old, via: `Nasdaq 스크리너(${age}일 전 자료)`, age }; }
   throw new Error(`Nasdaq 스크리너 실패: ${errs.join('; ').slice(0, 200)}`);
 }
 
@@ -226,17 +221,25 @@ async function collect({ end, cfg, portfolio }) {
   let sx = 0; for (const [T] of need) { try { sec_[T] = await detailSector(T); sx++; } catch (e) { if (e.status === 401 || e.status === 403) break; } }
   // 소형주(시총 상한 이하): 발행주식수 확보 → 시총 = 종가 × 주식수
   const SC = cfg.smallcap && cfg.smallcap.enabled ? cfg.smallcap : null; const scMax = SC ? SC.maxMcapKrw / SC.krwPerUsd : 0;
-  let caps = {}, capsVia = null, capsErr = null;
+  let caps = {}, capsVia = null, capsErr = null, capsAge = 0;
   if (SC) {
-    try { ({ caps, via: capsVia } = await nasdaqCaps()); } catch (e) { capsErr = e.message.slice(0, 120); log(`시총 데이터(Nasdaq) 실패: ${capsErr} → Massive 발행주식수로 보충`); }
+    try { ({ caps, via: capsVia, age: capsAge } = await nasdaqCaps()); } catch (e) { capsErr = e.message.slice(0, 120); log(`시총 데이터(Nasdaq) 실패: ${capsErr} → Massive 발행주식수로 보충`); }
     const fresh = T => sec_[T] && sec_[T].shares && sec_[T].sharesAt && (Date.now() - Date.parse(sec_[T].sharesAt)) / 864e5 < 60;
     // 시총이 작을 법한 종목(평균 거래대금 $5M 미만)부터, 오늘 움직인 순으로
     const dv20 = T => { const P = bars[T].slice(-21, -1); return P.length ? P.reduce((a, b) => a + (b.vw || b.c) * b.v, 0) / P.length : 0; };
     const want = U.map(u => u.ticker).filter(T => bars[T] && !caps[T] && !fresh(T) && bars[T][bars[T].length - 1].c >= SC.minPrice && dv20(T) < 5e6).map(T => [T, isHot(T)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.SMALLCAP_LOOKUPS || (capsVia ? 0 : 30)));
     let nx = 0; for (const [T] of want) { try { sec_[T] = await detailSector(T); nx++; sx++; } catch (e) { if (e.status === 401 || e.status === 403) break; } }
     if (nx) log(`발행주식수 보충 ${nx}건 (Massive 종목 정보)`);
+    // 시총 자료가 2일 이상 묵었으면: 오늘 움직인 소형주 근처 종목(시총 상한 2배 이내)은 Massive 최신 주식수로 갱신 (희석으로 주식수가 늘었을 수 있음)
+    if (capsVia && capsAge >= 2) {
+      const recent = T => sec_[T] && sec_[T].shares && sec_[T].sharesAt && (Date.now() - Date.parse(sec_[T].sharesAt)) / 864e5 < 7;
+      const near = U.map(u => u.ticker).filter(T => bars[T] && caps[T] && !recent(T) && bars[T][bars[T].length - 1].c * caps[T] <= 2 * scMax && bars[T][bars[T].length - 1].c >= SC.minPrice).map(T => [T, isHot(T)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, Number(process.env.SMALLCAP_REFRESH || 20));
+      let rx = 0; for (const [T] of near) { try { sec_[T] = await detailSector(T); rx++; sx++; } catch (e) { if (e.status === 401 || e.status === 403) break; } }
+      if (rx) log(`묵은 시총 자료 보정: 오늘 움직인 소형주 근처 ${rx}종목 주식수 갱신 (Massive)`);
+    }
   }
-  const sharesOf = T => caps[T] || (sec_[T] && sec_[T].shares) || null;
+  const recentM = T => sec_[T] && sec_[T].shares && sec_[T].sharesAt && (Date.now() - Date.parse(sec_[T].sharesAt)) / 864e5 < 7;
+  const sharesOf = T => (capsAge >= 2 && recentM(T) ? sec_[T].shares : caps[T]) || (sec_[T] && sec_[T].shares) || null;
   if (sx) { cput('sectors.json', sec_); log(`업종 보충 ${sx}건 (Massive 종목 정보)`); }
   const tickers = {}; let hotN = 0, failN = 0, smallN = 0;
   for (const u of U) {
@@ -262,7 +265,7 @@ async function collect({ end, cfg, portfolio }) {
   for (const [k, t] of Object.entries(SECTOR_ETF)) sector[k] = toIdx(await etfBars(t, from, end));
   const index = toIdx(await etfBars('SPY', from, end));
   cput('etf.json', { from, end, index, sector });
-  return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : '') + (SC ? ` 시가총액은 ${capsVia ? 'Nasdaq 스크리너 발행주식수 × 종가(근사)' : 'Massive 발행주식수 × 종가 — 오늘 움직인 일부 종목만 확보, 소형주 누락 가능'}.` : ''), socialSource: socialErr ? null : 'ApeWisdom(레딧 주식 게시판 언급 집계)', socialError: socialErr, capsSource: SC ? (capsVia || 'Massive 발행주식수(일부 종목만)') : null, capsError: capsErr, smallN, secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
+  return { meta: { source: `Massive(구 Polygon.io) 그룹 일봉 · ${secDown ? '' : 'SEC EDGAR · '}Massive 뉴스`, delay: '종가 기준(EOD) — 무료 요금제', providerNote: null, filingSource: secDown ? 'Massive 뉴스·보도자료 (published_utc)' : 'SEC EDGAR (acceptanceDateTime) + Massive 뉴스', limits: '실적 일정·거래정지·호가는 무료 요금제에서 미확보 → 미확인으로 표시. 상장폐지 종목 미포함(생존 편향). 뉴스 재료는 제목 기준 자동 분류 — 원문 확인 필요.' + (secDown && !newsDown ? ' 오늘 SEC 공시는 접속 거부로 미수집 → 뉴스·보도자료로 대체(증권신고서 원문 미확인).' : '') + (secDown && newsDown ? ' 오늘 SEC 공시와 뉴스 모두 수집 실패 → 재료 근거 미확인(해당 종목 판단 보류).' : '') + (SC ? ` 시가총액은 ${capsVia ? `${capsVia} 발행주식수 × 종가(근사)${capsAge >= 2 ? ' — 오늘 움직인 소형주 근처 종목은 Massive 최신 주식수로 갱신' : ''}` : 'Massive 발행주식수 × 종가 — 오늘 움직인 일부 종목만 확보, 소형주 누락 가능'}.` : ''), socialSource: socialErr ? null : 'ApeWisdom(레딧 주식 게시판 언급 집계)', socialError: socialErr, capsSource: SC ? (capsVia || 'Massive 발행주식수(일부 종목만)') : null, capsError: capsErr, smallN, secError: secDown && newsDown ? `${secDown} / 뉴스: ${newsDown}` : null, secNote: secDown, newsError: newsDown }, days, tickers, index, indexName: 'SPY', sector, sectorEtf: SECTOR_ETF };
 }
 // 검증용: 캐시에 쌓인 일봉만으로 데이터 구성(공시·뉴스 없음). 유동성 낮은 종목은 제외해 메모리 절약
 async function loadCached({ minPrice = 2, minDollarVol = 1e6, minBars = 120 } = {}) {
