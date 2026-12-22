@@ -174,14 +174,33 @@ async function meltExtras({ end, tickers, small, newsBy }) {
   log(`녹을 위험 보조: 발행주식수 비교 ${ns}종목 · 시간외 확인 ${na}종목`);
 }
 
-async function nasdaqCaps() {
-  const c = cget('caps/nasdaq.json', 1); if (c) return c;
-  const r = await fetch('https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true', { headers: { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/' }, signal: AbortSignal.timeout(30000) });
-  if (!r.ok) throw new Error(`Nasdaq 스크리너 HTTP ${r.status}`);
-  const rows = (await r.json())?.data?.rows || []; const out = {};
+// 시총(발행주식수) 출처: Nasdaq 스크리너. 전체 한 번에 받기 → 거래소별 나눠 받기 → 실패하면 7일 이내 캐시.
+const NASDAQ_HDR = { 'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept': 'application/json, text/plain, */*', 'Accept-Language': 'en-US,en;q=0.9', 'Origin': 'https://www.nasdaq.com', 'Referer': 'https://www.nasdaq.com/' };
+async function nasdaqRows(q, ms) {
+  const r = await fetch(`https://api.nasdaq.com/api/screener/stocks?tableonly=true&download=true${q}`, { headers: NASDAQ_HDR, signal: AbortSignal.timeout(ms) });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return (await r.json())?.data?.rows || [];
+}
+function capsFrom(rows, out = {}) {
   for (const x of rows) { const cap = Number(String(x.marketCap || '').replace(/[,$]/g, '')), px = Number(String(x.lastsale || '').replace(/[,$]/g, '')); if (cap > 0 && px > 0) out[String(x.symbol).trim().replace('/', '.')] = Math.round(cap / px); }
-  if (Object.keys(out).length < 1000) throw new Error(`Nasdaq 스크리너 응답 부족 (${Object.keys(out).length}종목)`);
-  cput('caps/nasdaq.json', out); return out;
+  return out;
+}
+async function nasdaqCaps() {
+  const c = cget('caps/nasdaq.json', 1); if (c) return { caps: c, via: 'Nasdaq 스크리너' };
+  const errs = [];
+  for (let k = 0; k < 2; k++) {
+    try { const out = capsFrom(await nasdaqRows('', 90000)); if (Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); return { caps: out, via: 'Nasdaq 스크리너' }; } errs.push(`전체 응답 부족 ${Object.keys(out).length}종목`); }
+    catch (e) { errs.push(`전체 ${e.name === 'TimeoutError' ? '시간 초과' : e.message}`); }
+    await sleep(5000 * (k + 1));
+  }
+  const out = {}, okEx = [];
+  for (const ex of ['nasdaq', 'nyse', 'amex']) {
+    for (let k = 0; k < 2; k++) { try { capsFrom(await nasdaqRows(`&exchange=${ex}`, 60000), out); okEx.push(ex); break; } catch (e) { if (k) errs.push(`${ex} ${e.name === 'TimeoutError' ? '시간 초과' : e.message}`); await sleep(3000); } }
+  }
+  if (okEx.length === 3 && Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); log(`시총 데이터: 거래소별로 나눠 받음 (${Object.keys(out).length}종목)`); return { caps: out, via: 'Nasdaq 스크리너' }; }
+  const old = cget('caps/nasdaq.json', 7);
+  if (old) { const age = Math.round((Date.now() - fs.statSync(cfile('caps/nasdaq.json')).mtimeMs) / 864e5); log(`시총 데이터 새로 받기 실패(${errs.join('; ')}) → ${age}일 전 캐시 사용`); return { caps: old, via: `Nasdaq 스크리너(${age}일 전 자료)` }; }
+  throw new Error(`Nasdaq 스크리너 실패: ${errs.join('; ').slice(0, 200)}`);
 }
 
 async function collect({ end, cfg, portfolio }) {
@@ -209,7 +228,7 @@ async function collect({ end, cfg, portfolio }) {
   const SC = cfg.smallcap && cfg.smallcap.enabled ? cfg.smallcap : null; const scMax = SC ? SC.maxMcapKrw / SC.krwPerUsd : 0;
   let caps = {}, capsVia = null, capsErr = null;
   if (SC) {
-    try { caps = await nasdaqCaps(); capsVia = 'Nasdaq 스크리너'; } catch (e) { capsErr = e.message.slice(0, 120); log(`시총 데이터(Nasdaq) 실패: ${capsErr} → Massive 발행주식수로 보충`); }
+    try { ({ caps, via: capsVia } = await nasdaqCaps()); } catch (e) { capsErr = e.message.slice(0, 120); log(`시총 데이터(Nasdaq) 실패: ${capsErr} → Massive 발행주식수로 보충`); }
     const fresh = T => sec_[T] && sec_[T].shares && sec_[T].sharesAt && (Date.now() - Date.parse(sec_[T].sharesAt)) / 864e5 < 60;
     // 시총이 작을 법한 종목(평균 거래대금 $5M 미만)부터, 오늘 움직인 순으로
     const dv20 = T => { const P = bars[T].slice(-21, -1); return P.length ? P.reduce((a, b) => a + (b.vw || b.c) * b.v, 0) / P.length : 0; };
