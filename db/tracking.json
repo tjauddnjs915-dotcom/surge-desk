@@ -1,0 +1,87 @@
+{
+ "D-2026-12-17-XPON-1": {
+  "id": "D-2026-12-17-XPON-1",
+  "T": "XPON",
+  "date": "2026-12-17",
+  "ref": 1.62,
+  "splitAdj": [],
+  "n": 2,
+  "d1": {
+   "date": "2026-12-18",
+   "close": 1.51,
+   "ret": -0.0679
+  },
+  "d3": null,
+  "d5": null,
+  "d10": null,
+  "d20": null,
+  "d60": null,
+  "last": {
+   "date": "2026-12-21",
+   "close": 1.64,
+   "ret": 0.0123
+  },
+  "mfe": 0.1049,
+  "mae": -0.1235,
+  "daysToMax": 2,
+  "maxDrawdown": -0.1777,
+  "status": "추적 중",
+  "intraday": {
+   "basis": "D+1 정규장 시가부터",
+   "open": -0.0679,
+   "m5": -0.1204,
+   "m15": -0.0741,
+   "m30": -0.0833,
+   "m60": -0.074,
+   "close": -0.0679
+  }
+ },
+ "D-2026-12-21-CKX-1": {
+  "id": "D-2026-12-21-CKX-1",
+  "T": "CKX",
+  "date": "2026-12-21",
+  "ref": 16.35,
+  "splitAdj": [],
+  "n": 0,
+  "d1": null,
+  "d3": null,
+  "d5": null,
+  "d10": null,
+  "d20": null,
+  "d60": null,
+  "last": null,
+  "status": "대기(다음 거래일 전)"
+ },
+ "D-2026-12-21-SANA-1": {
+  "id": "D-2026-12-21-SANA-1",
+  "T": "SANA",
+  "date": "2026-12-21",
+  "ref": 2.98,
+  "splitAdj": [],
+  "n": 0,
+  "d1": null,
+  "d3": null,
+  "d5": null,
+  "d10": null,
+  "d20": null,
+  "d60": null,
+  "last": null,
+  "status": "대기(다음 거래일 전)"
+ },
+ "D-2026-12-21-SATL-1": {
+  "id": "D-2026-12-21-SATL-1",
+  "T": "SATL",
+  "date": "2026-12-21",
+  "ref": 3.08,
+  "splitAdj": [],
+  "n": 0,
+  "d1": null,
+  "d3": null,
+  "d5": null,
+  "d10": null,
+  "d20": null,
+  "d60": null,
+  "last": null,
+  "status": "대기(다음 거래일 전)"
+ }
+}
