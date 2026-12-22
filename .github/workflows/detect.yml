@@ -1,0 +1,58 @@
+# 장중 급등 초입 감지 백테스트: 급등일·평범한 날 1분봉을 이어 받아(무료 요금제 분당 5회) 감지 엔진을 시간 순서대로 검증
+# 결과: reports/detect-backtest.md · .json. 수동 실행: Actions 탭 → surge-desk-detect → Run workflow. 매주 일요일 자동 실행.
+name: surge-desk-detect
+on:
+  schedule:
+    - cron: '17 2 * * 0'
+  workflow_dispatch:
+    inputs:
+      budget:
+        description: '분봉을 새로 받는 데 쓸 최대 시간(분, 최대 320)'
+        default: '320'
+permissions:
+  contents: write
+concurrency:
+  group: surge-minute
+  cancel-in-progress: false
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 일봉 캐시 복원(읽기 전용)
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-detect-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 분봉 캐시 복원
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache/minute
+          key: minute-${{ github.run_id }}
+          restore-keys: minute-
+      - name: 분봉 수집·감지 백테스트
+        run: node pipeline/detect-backtest.js --budget ${{ github.event.inputs.budget || '320' }} --out reports/detect-backtest.json --md reports/detect-backtest.md
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          POLYGON_RATE_PER_MIN: '5'
+      - name: 분봉 캐시 저장
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: .cache/minute
+          key: minute-${{ github.run_id }}
+      - name: 결과 커밋
+        if: always()
+        run: |
+          [ -f reports/detect-backtest.md ] || exit 0
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/detect-backtest.json reports/detect-backtest.md
+          git diff --cached --quiet && exit 0
+          git commit -m "장중 감지 백테스트 갱신 (실데이터 분봉)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
