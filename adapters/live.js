@@ -186,15 +186,17 @@ function capsFrom(rows, out = {}) {
   return out;
 }
 async function nasdaqCaps() {
-  const c = cget('caps/nasdaq.json', 1); if (c) return { caps: c, via: 'Nasdaq 스크리너', age: 0 };
+  // 받은 시각을 파일 안에 저장 (캐시 복원 때 파일 수정 시각이 바뀌어 묵은 자료가 새것으로 보이는 문제 방지)
+  const rd = () => { const j = cget('caps/nasdaq.json'); if (!j) return null; if (j.at && j.caps) return { caps: j.caps, age: (Date.now() - Date.parse(j.at)) / 864e5 }; return { caps: j, age: Math.max((Date.now() - fs.statSync(cfile('caps/nasdaq.json')).mtimeMs) / 864e5, Number(process.env.CAPS_LEGACY_AGE_DAYS || 6)) }; };
+  const save = out => cput('caps/nasdaq.json', { at: new Date().toISOString(), caps: out });
+  const c = rd(); if (c && c.age < 1) return { caps: c.caps, via: 'Nasdaq 스크리너', age: 0 };
   const errs = [], why = e => e.name === 'TimeoutError' ? '시간 초과' : e.message;
-  try { const out = capsFrom(await nasdaqRows('', 60000)); if (Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); return { caps: out, via: 'Nasdaq 스크리너', age: 0 }; } errs.push(`전체 응답 부족 ${Object.keys(out).length}종목`); }
+  try { const out = capsFrom(await nasdaqRows('', 60000)); if (Object.keys(out).length >= 1000) { save(out); return { caps: out, via: 'Nasdaq 스크리너', age: 0 }; } errs.push(`전체 응답 부족 ${Object.keys(out).length}종목`); }
   catch (e) { errs.push(`전체 ${why(e)}`); }
   const out = {}; let okEx = 0;
   for (const ex of ['nasdaq', 'nyse', 'amex']) { try { capsFrom(await nasdaqRows(`&exchange=${ex}`, 30000), out); okEx++; } catch (e) { errs.push(`${ex} ${why(e)}`); if (!okEx) break; } } // 첫 거래소부터 안 되면 나머지도 생략
-  if (okEx === 3 && Object.keys(out).length >= 1000) { cput('caps/nasdaq.json', out); log(`시총 데이터: 거래소별로 나눠 받음 (${Object.keys(out).length}종목)`); return { caps: out, via: 'Nasdaq 스크리너', age: 0 }; }
-  const old = cget('caps/nasdaq.json', Number(process.env.CAPS_MAX_AGE_DAYS || 30));
-  if (old) { const age = Math.round((Date.now() - fs.statSync(cfile('caps/nasdaq.json')).mtimeMs) / 864e5); log(`시총 데이터 새로 받기 실패(${errs.join('; ')}) → ${age}일 전 캐시 사용`); return { caps: old, via: `Nasdaq 스크리너(${age}일 전 자료)`, age }; }
+  if (okEx === 3 && Object.keys(out).length >= 1000) { save(out); log(`시총 데이터: 거래소별로 나눠 받음 (${Object.keys(out).length}종목)`); return { caps: out, via: 'Nasdaq 스크리너', age: 0 }; }
+  if (c && c.age <= Number(process.env.CAPS_MAX_AGE_DAYS || 30)) { const old = c.caps, age = Math.round(c.age); log(`시총 데이터 새로 받기 실패(${errs.join('; ')}) → ${age}일 전 캐시 사용`); return { caps: old, via: `Nasdaq 스크리너(${age}일 전 자료)`, age }; }
   throw new Error(`Nasdaq 스크리너 실패: ${errs.join('; ').slice(0, 200)}`);
 }
 

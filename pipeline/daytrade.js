@@ -15,7 +15,7 @@ const r2 = x => x == null ? null : Math.round(x * 100) / 100, pct = x => x == nu
 
 // 1) 데이터
 const U = JSON.parse(fs.readFileSync(path.join(CACHE, 'universe.json')));
-const shares = JSON.parse(fs.readFileSync(path.join(CACHE, 'caps', 'nasdaq.json')));
+const shares = (j => j.at && j.caps ? j.caps : j)(JSON.parse(fs.readFileSync(path.join(CACHE, 'caps', 'nasdaq.json')))); // {at, caps} 또는 예전 형식
 const gdir = path.join(CACHE, 'grouped'), files = {};
 for (const m of fs.readdirSync(gdir).sort()) for (const f of fs.readdirSync(path.join(gdir, m))) files[f.slice(0, 10)] = path.join(gdir, m, f);
 const days = Object.keys(files).filter(d => cal.isTradingDay(d)).sort();
