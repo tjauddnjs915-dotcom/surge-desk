@@ -46,7 +46,20 @@ function record(ev, d) {
   if (ev.to === 2 && !dets.has(key)) { const rec = { id: `I-${d.x.date}-${d.x.T}-${ev.episode}`, kind: 'intraday', mode: runState.mode, T: d.x.T, date: d.x.date, detectedAt: new Date(ev.t + 60e3).toISOString(), time: ev.time, session: ev.session, price: ev.price, stage: ev.toName, why: ev.why, ind: ev.ind, scores: ev.ind.scores, lagSec: runState.lagSec, dataStatus: runState.status, version: VER, thresholds: ENGINE_CFG, ctx: { prevClose: d.x.prevClose, avgVol20: d.x.avgVol20, shares: d.x.shares, small: d.x.small } }; dets.set(key, rec); if (runState.mode === 'live' && runState.status === 'ok') fs.appendFileSync(path.join(DB, 'intraday-detections.jsonl'), JSON.stringify(rec) + '\n'); else fs.appendFileSync(path.join(OUT, 'intraday-detections.jsonl'), JSON.stringify(rec) + '\n'); }
   if (dets.has(key) && ev.to !== 2) { const c = { id: dets.get(key).id, T: d.x.T, time: ev.time, from: ev.fromName, to: ev.toName, price: ev.price, why: ev.why, vsFirst: Math.round((ev.price / dets.get(key).price - 1) * 1e4) / 1e4 }; fs.appendFileSync(path.join(runState.mode === 'live' && runState.status === 'ok' ? DB : OUT, 'intraday-changes.jsonl'), JSON.stringify(c) + '\n'); }
 }
-function saveState(D) { runState.tickers = Object.fromEntries([...D.values()].filter(d => d.stage > 0 || d.events.length).map(d => [d.x.T, { stage: d.stage, stageName: IX.STAGE[d.stage], events: d.events.map(e => ({ time: e.time, from: e.fromName, to: e.toName, price: e.price, why: e.why, scores: e.ind.scores })), last: d.bars.length ? d.bars[d.bars.length - 1].c : null }])); runState.updatedAt = new Date().toISOString(); fs.writeFileSync(path.join(OUT, 'state.json'), JSON.stringify(runState, null, 1)); }
+function saveState(D) { runState.tickers = Object.fromEntries([...D.values()].filter(d => d.stage > 0 || d.events.length).map(d => [d.x.T, { stage: d.stage, stageName: IX.STAGE[d.stage], events: d.events.map(e => ({ time: e.time, from: e.fromName, to: e.toName, price: e.price, why: e.why, scores: e.ind.scores })), last: d.bars.length ? d.bars[d.bars.length - 1].c : null }])); runState.updatedAt = new Date().toISOString(); fs.writeFileSync(path.join(OUT, 'state.json'), JSON.stringify(runState, null, 1)); fs.writeFileSync(path.join(OUT, 'status.md'), statusMd(D)); }
+// 장중 현황 페이지(스크립트 없이 읽히는 문서). 일봉 브리핑과 별개.
+function statusMd(D) {
+  const st = { ok: '정상', delayed: '[지연 — 실시간 아님]', failed: '[수집 실패]', plan: '[요금제 미지원 — 감지 중단]', holiday: '휴장', starting: '시작 중' }[runState.status] || runState.status;
+  const P = x => x == null ? '—' : x.toFixed(x < 1 ? 4 : 2);
+  const L = [`# 장중 급등 초입 감지 현황 (${runState.mode === 'replay' ? '재생 — 과거 분봉' : '실시간 모의 운영'})`, '', `> 상태: **${st}** · 데이터 지연 ${runState.lagSec == null ? '—' : Math.round(runState.lagSec) + '초'} · 갱신 ${runState.updatedAt} · 엔진 ${VER} · 조회 ${runState.polls}회(실패 ${runState.fails})${runState.lastError ? ` · 오류: ${runState.lastError}` : ''}`, '', '일봉 브리핑(reports/latest.md)과 별개입니다. 점수는 보정되지 않은 순위 점수이며 확률이 아닙니다. 자동 주문 없음.', ''];
+  const rows = [...D.values()].filter(d => d.events.some(e => e.to >= 1));
+  const first = d => d.events.find(e => e.to === 2) || d.events.find(e => e.to >= 1);
+  L.push(`## 감지 종목 (${rows.length})`, '', '| 티커 | 단계 | 최초 감지 | 감지 가격 | 현재 | 감지 뒤 | 방향 | 급락 위험 | 신뢰도 | 최근 사유 |', '|---|---|---|---|---|---|---|---|---|---|');
+  for (const d of rows.sort((a, b) => b.stage - a.stage)) { const f = first(d), l = d.events[d.events.length - 1], cur = d.bars.length ? d.bars[d.bars.length - 1].c : null, sc = l.ind.scores; L.push(`| ${d.x.T}${d.x.small ? ' (소형)' : ''} | ${IX.STAGE[d.stage]} | ${f.time}${f.session === 'pre' ? ' 프리' : f.session === 'post' ? ' 애프터' : ''} | ${P(f.price)} | ${P(cur)} | ${cur == null ? '—' : ((cur / f.price - 1) * 100).toFixed(1) + '%'} | ${sc.direction} | ${sc.melt} | ${sc.reliability} | ${String(l.why).slice(0, 80)} |`); }
+  L.push('', '## 단계 전환 이력', '');
+  for (const d of rows) L.push(`- **${d.x.T}**: ` + d.events.map(e => `${e.time} ${e.fromName}→${e.toName} ${P(e.price)}`).join(' · '));
+  return L.join('\n') + '\n';
+}
 
 // ── 재생 모드 ──────────────────────────────────────────────
 async function replay(day) {

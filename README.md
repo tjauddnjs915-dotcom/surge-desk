@@ -24,6 +24,13 @@ web/      대시보드(index.html + decide.js + data/*.json + briefing/*.html)
 - **작업 의심**(소형주): 레딧 언급 급증(ApeWisdom, 키 불필요) · 재료 없는 급등 · 20일 내 반복 급등 · 박스권 매집 흔적 · 보도자료 몰림 · 초소형 중 2개 이상(`engine/pumpwatch.js`). 감시 표시이며 매수 신호가 아니다. 레딧 언급은 매일 `.cache/social/<날짜>.json`에 쌓아 나중에 검증한다.
 - 일봉만 쓰므로 실제 매수 주체(기관·세력)·블록딜·다크풀은 알 수 없다. "매집 흔적"은 그런 매수와 같은 모양의 거래 패턴이다.
 
+## 장중 감지·누적 기록·보고 (2026-12-22 추가)
+
+- 장중 급등 초입 감지 엔진 `engine/intraday.js`(4단계·점수 4종), 설정 `config/intraday.json` — 백테스트와 실시간 실행기가 같은 엔진·설정 사용.
+- 감지 백테스트 `pipeline/detect-backtest.js` → `reports/detect-backtest.md` (워크플로 `surge-desk-detect`).
+- 실시간 실행기 `pipeline/live-intraday.js`(재생 모드 포함) → `reports/live-status.md`. **현재 무료 요금제는 당일 데이터를 주지 않아 장중 운영 불가** — 요금제별 범위와 구조는 `docs/INTRADAY.md`.
+- 매수 검토 누적 DB `db/`(추가만), 추적·성과 `reports/performance.md`, AI 보고 자료 `reports/report.md` (`pipeline/picks.js`, 일일 실행에 포함).
+
 ## 한계
 - 데모 화면·`out/validation.json`은 합성 데이터다. 실데이터 검증은 `reports/validation.md`.
 - SEC EDGAR가 GitHub 서버 접속을 거부하는 경우 공시 대신 Massive 뉴스·보도자료로 재료를 판정한다(제목 기준 자동 분류).

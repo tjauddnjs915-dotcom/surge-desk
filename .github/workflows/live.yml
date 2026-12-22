@@ -1,0 +1,50 @@
+# 장중 급등 초입 실시간 모의 운영 (유료 요금제 필요 — 무료 요금제는 당일 데이터를 주지 않아 바로 '요금제 미지원'으로 멈춤)
+# GitHub Actions 한계: 예약 실행이 10~60분 늦게 시작되는 일이 잦고 작업당 최대 6시간이라, 정식 운영은 상시 서버를 권장(docs/INTRADAY.md).
+# 지금은 수동 실행만. 수동 실행: Actions 탭 → surge-desk-live → Run workflow
+name: surge-desk-live
+on:
+  workflow_dispatch:
+    inputs:
+      until:
+        description: '종료 시각(미국 동부, HH:MM)'
+        default: '16:00'
+      delayed:
+        description: '15분 지연 요금제면 1'
+        default: '0'
+permissions:
+  contents: write
+concurrency:
+  group: surge-live
+  cancel-in-progress: true
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 일봉 캐시 복원(읽기 전용)
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-live-${{ github.run_id }}
+          restore-keys: surge-
+      - name: 장중 감시
+        run: node pipeline/live-intraday.js --live --until ${{ github.event.inputs.until || '16:00' }} --out out/live --db db
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+          MASSIVE_DELAYED: ${{ github.event.inputs.delayed || '0' }}
+          ALERT_NTFY_TOPIC: ${{ secrets.ALERT_NTFY_TOPIC }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+      - name: 현황·감지 기록 커밋
+        if: always()
+        run: |
+          [ -f out/live/status.md ] && cp out/live/status.md reports/live-status.md || exit 0
+          git config user.name "surge-desk-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add reports/live-status.md db
+          git diff --cached --quiet && exit 0
+          git commit -m "장중 감지 현황 갱신"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
