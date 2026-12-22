@@ -24,6 +24,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
   const held = Object.fromEntries((portfolio.holdings || []).map(h => [h.ticker, h]));
   const watch = new Set(portfolio.watchlist || []);
   const big = Object.keys(data.tickers).length > 400;
+  let track = new Set(); try { track = new Set(JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'db', 'open-tickers.json')))); } catch { } // 매수 검토 추적 중인 종목은 판정 변경을 기록하도록 항상 계산
   const feats = L.allFeatures(data, ctx, cfg, { light: true });
   const db = L.eventDB(data, feats, cfg, evalDay);
   const rows = [];
@@ -33,7 +34,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
     const f = computeAt(tk, i, { ...ctx, day: evalDay }, cfg); f.stale = stale;
     const ip = tk._idx[prevDay]; const fp = ip != null ? computeAt(tk, ip, { ...ctx, day: prevDay }, cfg) : null;
     // 대형 유니버스: 브라우저 재계산용 후보군만 저장(거래량 1.2배 이상 또는 ±4% 이상, 보유·관심)
-    if (big && !held[tk.ticker] && !watch.has(tk.ticker) && !(f.rvol >= 1.2 || Math.abs(f.ret1 || 0) >= 0.04 || (fp && (fp.rvol >= 1.2 || Math.abs(fp.ret1 || 0) >= 0.04)) || (f.accum && f.accum.flat && f.accum.score >= 3) || (f.social && f.social.mentions >= 10) || (f.meltx && f.meltx.ah && f.meltx.ah.up >= 0.3))) continue;
+    if (big && !held[tk.ticker] && !watch.has(tk.ticker) && !track.has(tk.ticker) && !(f.rvol >= 1.2 || Math.abs(f.ret1 || 0) >= 0.04 || (fp && (fp.rvol >= 1.2 || Math.abs(fp.ret1 || 0) >= 0.04)) || (f.accum && f.accum.flat && f.accum.score >= 3) || (f.social && f.social.mentions >= 10) || (f.meltx && f.meltx.ah && f.meltx.ah.up >= 0.3))) continue;
     const e = Decide.run(f, fp, cfg, held[tk.ticker] || null);
     const an = L.analogs(f, e.category, db, cfg);
     rows.push({ t: tk.ticker, name: tk.meta.name, sector: tk.meta.sector, exchange: tk.meta.exchange, held: held[tk.ticker] || null, watch: watch.has(tk.ticker), f, fp, analog: an, chart: tk.bars.slice(Math.max(0, i - 19), i + 1).map(b => [b.d, b.o, b.h, b.l, b.c, b.v]), e });

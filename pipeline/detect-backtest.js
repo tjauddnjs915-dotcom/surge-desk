@@ -9,6 +9,7 @@
 const fs = require('fs'), path = require('path');
 const cal = require('../engine/calendar');
 const IX = require('../engine/intraday');
+const OPS = (() => { const j = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'config', 'intraday.json'))); delete j._note; delete j.screen; delete j.freshness; return j; })(); // 운영 설정과 같은 값
 const CACHE = process.env.SURGE_CACHE || path.join(__dirname, '..', '.cache');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
 const BUDGET = Number(arg('budget', 240)) * 60e3, NS = Number(arg('surge', 500)), NC = Number(arg('control', 500)), COST = Number(arg('cost', 1.0)) / 100, T0 = Date.now();
@@ -89,6 +90,8 @@ const toBars = A => A.map(([t, o, h, l, c, v, vw]) => ({ t, m: IX.etMin(t), o, h
   // 모집단 MAD (학습·평범한 날의 1분 로그비 퍼짐)
   const mads = []; for (const x of have.filter(x => x.cls === 'c' && x.split === 'train')) { const L = []; for (const b of x.bars) { if (b.m < 570 || b.m >= 960) continue; const k = b.m - 570, e = ((curve.reg[k] || 0) - (k ? curve.reg[k - 1] || 0 : 0)) * x.avgVol20; if (e > 0) L.push(Math.log((b.v + 1) / (e + 1))); } if (L.length > 30) { const md = med(L); mads.push(med(L.map(v => Math.abs(v - md)))); } }
   const popMad = med(mads) || 1;
+  fs.mkdirSync(path.dirname(path.resolve(arg('out', 'reports/detect-backtest.json'))), { recursive: true });
+  fs.writeFileSync(path.join(path.dirname(arg('out', 'reports/detect-backtest.json')), 'intraday-curve.json'), JSON.stringify({ made: new Date().toISOString(), basis: `학습 기간 평범한 날 ${have.filter(x => x.cls === 'c' && x.split === 'train').length}건`, popMad, curve })); // 실시간 실행기가 같은 곡선 사용
   // 가중치: 기간별 실제 급등일·평범한 날 수 / 표본 수
   const W = {}; for (const sp of ['train', 'valid', 'test']) { const ds = Object.keys(pop).filter(d => split(d) === sp && d >= dates[0] && d <= dates[dates.length - 1]); const P = { s: ds.reduce((a, d) => a + pop[d].s, 0), c: ds.reduce((a, d) => a + pop[d].c, 0) }; const Sm = { s: have.filter(x => x.split === sp && x.cls === 's').length, c: have.filter(x => x.split === sp && x.cls === 'c').length }; W[sp] = { s: Sm.s ? P.s / Sm.s : 0, c: Sm.c ? P.c / Sm.c : 0, days: ds.length, popS: P.s, popC: P.c }; }
 
@@ -105,7 +108,7 @@ const toBars = A => A.map(([t, o, h, l, c, v, vw]) => ({ t, m: IX.etMin(t), o, h
   for (const V of variants) {
     const alerts = [], days_ = [];
     for (const x of have) {
-      const d = new IX.Detector({ T: x.T, date: x.date, prevClose: x.prevClose, prevHigh: x.prevHigh, avgVol20: x.avgVol20, avgDv20: x.avgDv20, shares: x.shares, small: x.small, curve, popMad, newsChecked: false }, { method: V.method }); // 그날 결과(고가·종가)는 넘기지 않음
+      const d = new IX.Detector({ T: x.T, date: x.date, prevClose: x.prevClose, prevHigh: x.prevHigh, avgVol20: x.avgVol20, avgDv20: x.avgDv20, shares: x.shares, small: x.small, curve, popMad, newsChecked: false }, { ...OPS, method: V.method }); // 그날 결과(고가·종가)는 넘기지 않음
       const evs = []; for (const b of x.bars) { const e = d.push(b); if (e) evs.push(e); }
       const R = x.bars.filter(b => b.m >= 570 && b.m < 960);
       const firsts = evs.filter(e => e.to >= V.alertStage && e.to <= 3).filter((e, i, A) => A.findIndex(q => q.episode === e.episode) === i);
@@ -153,7 +156,7 @@ const toBars = A => A.map(([t, o, h, l, c, v, vw]) => ({ t, m: IX.etMin(t), o, h
   for (const a of mr) { const k = band(a.melt), t = meltTab[k] = meltTab[k] || { n: 0, dd: 0, front: { n: 0, dd: 0 }, back: { n: 0, dd: 0 } }; const dd = a.mae60 <= -0.1; t.n++; t.dd += dd; const h = a.split === 'train' ? t.front : t.back; h.n++; h.dd += dd; }
   // 기존 시스템(일봉, 장 마감 뒤 판단) 비교: 급등일에 장 마감 뒤에야 알 수 있음
   const sd = res.cumrvol.days, daily = { lead: '장 마감 뒤(16:00 ET 이후)', gainAtAlertMed: med(sd.map(x => x.eodGain)), catch: 1 };
-  writeOut({ status: 'ok', generatedAt: new Date().toISOString(), version: IX.VERSION, config: IX.DEFAULTS, cost: COST, sample: { have: have.length, total: all.length, surge: have.filter(x => x.cls === 's').length, control: have.filter(x => x.cls === 'c').length, small: have.filter(x => x.small).length, fetched, skipped }, periods: { train: [dates[0], cut1], valid: [cut1, cut2], test: [cut2, dates[dates.length - 1]] }, weights: W, popMad, table, adopt, meltTab, daily });
+  writeOut({ status: 'ok', generatedAt: new Date().toISOString(), version: IX.VERSION, config: OPS, cost: COST, sample: { have: have.length, total: all.length, surge: have.filter(x => x.cls === 's').length, control: have.filter(x => x.cls === 'c').length, small: have.filter(x => x.small).length, fetched, skipped }, periods: { train: [dates[0], cut1], valid: [cut1, cut2], test: [cut2, dates[dates.length - 1]] }, weights: W, popMad, table, adopt, meltTab, daily });
 })().catch(e => { console.error(e); process.exit(1); });
 
 function writeOut(o) {

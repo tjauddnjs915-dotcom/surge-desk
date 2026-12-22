@@ -7,7 +7,7 @@ const VERSION = 'intraday-1.0.0';
 
 const DEFAULTS = {
   method: 'cumrvol',          // 1단계 거래량 이상 기준. 기준 모델 = cumrvol(평소 같은 시각까지 누적 대비). 다른 기법(rvol5·robustz·ewma·cusum)은 백테스트에서 기준보다 나을 때만 채택
-  s1: { cumOnly: 3, rvol5: 5, cumRvol: 2, robustZ: 3.5, ewma: 1.6, cusumK: 0.7, cusumH: 4 },
+  s1: { minBars: 3, cumOnly: 3, rvol5: 5, cumRvol: 2, robustZ: 3.5, ewma: 1.6, cusumK: 0.7, cusumH: 4 },
   s2: { minRet: 0.05, minDv5: 50000, boxMin: 30 },        // 전일 종가 대비 +5%, 최근 5분 거래대금 $5만, 직전 30분 고점 돌파
   s3: { holdMin: 10, volX: 2, maxDrawdown: 0.10 },
   s4: { breakBelow: 0.02, vwapBars: 3, dumpRet: -0.03, dumpRvol1: 5, overext: 0.30 },
@@ -48,7 +48,7 @@ class Detector {
     this.lr = [];   // 1분 거래량 로그비(실제/평소) — robust z용
     this.ew = null; this.cus = 0; this.lastEnd = -1e9; this.brk = null; this.s2at = null; this.hiSince = null; this.belowVwap = 0;
   }
-  exp(s, m0, m1) { const C = this.x.curve && this.x.curve[s], a = this.c.sessions[s][0]; if (!C || !this.x.avgVol20) return null; const g = k => k < 0 ? 0 : C[Math.min(k, C.length - 1)] ?? 0; return (g(m1 - a) - g(m0 - a - 1)) * this.x.avgVol20; }
+  exp(s, m0, m1) { const C = this.x.curve && this.x.curve[s], a = this.c.sessions[s][0]; if (!C || !this.x.avgVol20) return null; const g = k => k < 0 ? 0 : C[Math.min(k, C.length - 1)] ?? 0; return Math.max((g(m1 - a) - g(m0 - a - 1)), 0.0005 * (m1 - m0 + 1)) * this.x.avgVol20; } // 바닥값: 분당 하루 평균의 0.05% (곡선이 비는 구간에서 RVOL 폭주 방지)
   push(b) {
     const c = this.c, m = b.m ?? etMin(b.t), s = sessionOf(m, c.sessions); if (!s) return null;
     b = { ...b, m, s }; this.bars.push(b);
@@ -75,7 +75,8 @@ class Detector {
     const prev = this.stage; let next = prev, why = null;
     const canNew = m - this.lastEnd >= c.cooldownMin && (!this.endHigh || b.h > this.endHigh);
     if (prev === 0 || prev === 4) {
-      if (canNew && volAnom) { next = 1; why = `거래량 이상(${c.method}): 5분 RVOL ${f1(rvol5)}배 · 누적 RVOL ${f1(cumRvol)}배`; }
+      // 세션 첫 몇 분(시가 단일가 체결 직후)은 1단계 판정에서 제외: s1.minBars
+      if (canNew && volAnom && B.length >= (c.s1.minBars ?? 3)) { next = 1; why = `거래량 이상(${c.method}): 5분 RVOL ${f1(rvol5)}배 · 누적 RVOL ${f1(cumRvol)}배`; }
     }
     if ((next === 1 || prev === 1) && prev < 2) {
       const up = ret != null && ret >= c.s2.minRet && b.c > vwap && dv5 >= c.s2.minDv5;

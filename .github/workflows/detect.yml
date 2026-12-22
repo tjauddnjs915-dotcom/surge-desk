@@ -52,7 +52,7 @@ jobs:
           [ -f reports/detect-backtest.md ] || exit 0
           git config user.name "surge-desk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/detect-backtest.json reports/detect-backtest.md
+          git add reports/detect-backtest.json reports/detect-backtest.md reports/intraday-curve.json
           git diff --cached --quiet && exit 0
           git commit -m "장중 감지 백테스트 갱신 (실데이터 분봉)"
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done

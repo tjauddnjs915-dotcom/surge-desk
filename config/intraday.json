@@ -1,0 +1,11 @@
+{
+  "_note": "장중 감지 운영 설정. 백테스트(pipeline/detect-backtest.js)와 실시간 실행기(pipeline/live-intraday.js)가 같은 값을 쓴다. 기법(method)은 백테스트에서 기준 모델(cumrvol)보다 나은 것으로 확인될 때만 바꾼다.",
+  "method": "cumrvol",
+  "s1": { "minBars": 3, "cumOnly": 3, "rvol5": 5, "cumRvol": 2, "robustZ": 3.5, "ewma": 1.6, "cusumK": 0.7, "cusumH": 4 },
+  "s2": { "minRet": 0.05, "minDv5": 50000, "boxMin": 30 },
+  "s3": { "holdMin": 10, "volX": 2, "maxDrawdown": 0.10 },
+  "s4": { "breakBelow": 0.02, "vwapBars": 3, "dumpRet": -0.03, "dumpRvol1": 5, "overext": 0.30 },
+  "cooldownMin": 30,
+  "screen": { "minPrice": 0.5, "minAvgDv20": 300000, "cumRvolScreen": 2, "absChangeScreen": 0.03, "maxCandidates": 150 },
+  "freshness": { "realtimeMaxLagSec": 120, "delayedMaxLagSec": 1080 }
+}

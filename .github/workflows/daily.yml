@@ -32,6 +32,11 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}   # 선택: 실제 보유·관심 종목(공개 안 됨)
           POLYGON_RATE_PER_MIN: '5'
+      - name: 매수 검토 누적 기록·추적·보고 자료
+        if: always()
+        run: node pipeline/picks.js --snap out/today/data.json --db db --perf reports/performance.md --report reports/report.md
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
       - uses: actions/cache/save@v4
         if: always()
         with:
@@ -48,7 +53,7 @@ jobs:
           if [ "$code" = ok ] || [ "$code" = zero ]; then cp out/today/briefing-public.md "reports/$day.md"; fi
           git config user.name "surge-desk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports
+          git add reports db
           git diff --cached --quiet && exit 0
           git commit -m "브리핑 갱신: $day ($code)"
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
