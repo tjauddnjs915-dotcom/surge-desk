@@ -1,9 +1,9 @@
 {
- "lastDay": "2026-12-21",
+ "lastDay": "2026-12-22",
  "ep": {
   "D-2026-12-17-XPON-1": {
    "T": "XPON",
-   "label": "관망",
+   "label": "감시 범위 밖",
    "lastEntryDay": "2026-12-17",
    "invalidated": false,
    "first": 1.62,
@@ -11,7 +11,7 @@
   },
   "D-2026-12-21-CKX-1": {
    "T": "CKX",
-   "label": "매수 검토",
+   "label": "관망",
    "lastEntryDay": "2026-12-21",
    "invalidated": false,
    "first": 16.35,
@@ -19,25 +19,33 @@
   },
   "D-2026-12-21-SANA-1": {
    "T": "SANA",
-   "label": "매수 검토",
+   "label": "신호 무효화",
    "lastEntryDay": "2026-12-21",
-   "invalidated": false,
+   "invalidated": true,
    "first": 2.98,
    "date": "2026-12-21"
   },
   "D-2026-12-21-SATL-1": {
    "T": "SATL",
-   "label": "매수 검토",
+   "label": "관망",
    "lastEntryDay": "2026-12-21",
    "invalidated": false,
    "first": 3.08,
    "date": "2026-12-21"
+  },
+  "D-2026-12-22-UAMY-1": {
+   "T": "UAMY",
+   "label": "매수 검토",
+   "lastEntryDay": "2026-12-22",
+   "invalidated": false,
+   "first": 2.97,
+   "date": "2026-12-22"
   }
  },
  "open": {
   "XPON": "D-2026-12-17-XPON-1",
   "CKX": "D-2026-12-21-CKX-1",
-  "SANA": "D-2026-12-21-SANA-1",
-  "SATL": "D-2026-12-21-SATL-1"
+  "SATL": "D-2026-12-21-SATL-1",
+  "UAMY": "D-2026-12-22-UAMY-1"
  }
 }
