@@ -108,7 +108,7 @@ table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;v
 </tbody></table></div>
 <h2>요약</h2><p>${plain.map(esc).join('<br>')}</p>
 <h2>1. 보유 종목 중 판단 변경</h2>
-${redactHoldings ? `<p class="empty">공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료).</p>` : table(holdChanged, meta, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `<p class="note">판단 유지: ${holdSame.map(r => esc(`${r.t} ${r.e.verdict}`)).join(' · ')}</p>` : '')}
+${redactHoldings ? (snap.visibility === 'public' ? `<p class="empty">공개본은 보유·관심 종목 없이 시장 조건만으로 생성됩니다. 개인 포트폴리오 판단은 로컬에서 따로 실행합니다.</p>` : `<p class="empty">공개본에서는 보유 종목을 표시하지 않습니다.</p>`) : table(holdChanged, meta, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `<p class="note">판단 유지: ${holdSame.map(r => esc(`${r.t} ${r.e.verdict}`)).join(' · ')}</p>` : '')}
 <h2>2. 신규 진입 검토</h2>
 ${table(entry, meta, '오늘 진입 검토 후보 없음')}
 ${SM ? `<h2>3. 소형주 (시총 ${Math.round(snap.config.smallcap.maxMcapKrw / 1e8).toLocaleString('en-US')}억원 이하)</h2>${smallNote(snap, SM.length)}${table(SM.slice(0, snap.config.smallcap.maxShow), meta, '오늘 포착된 소형주 없음', snap.config.smallcap.krwPerUsd)}` : ''}
@@ -154,7 +154,7 @@ ${meta.limits ? `| 데이터 한계 | ${cell(meta.limits)} |\n` : ''}
 **요약:** 보유 판단 변경 ${redactHoldings ? '비공개' : holdChanged.length + '건'} · 신규 진입 검토 ${entry.length}건${SM ? ` · 소형주 포착 ${SM.length}` : ''}${PM ? ` · 작업 의심 ${PM.length}` : ''} · 매집 의심 ${cat('매집 의심').length} · 초기 신호 ${cat('초기 신호').length} · 당일 급등 ${cat('당일 급등').length} · 후속 강세 ${cat('후속 강세 후보').length} · 제외 ${excl.length}
 
 ## 1. 보유 종목 중 판단 변경
-${redactHoldings ? `_공개본에서는 보유 종목을 표시하지 않습니다 (보유 ${heldT.size}종목 평가 완료)._` : tbl(holdChanged, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `\n\n판단 유지: ${holdSame.map(r => `${r.t} ${r.e.verdict}`).join(' · ')}` : '')}
+${redactHoldings ? (snap.visibility === 'public' ? `_공개본은 보유·관심 종목 없이 시장 조건만으로 생성됩니다. 개인 포트폴리오 판단은 로컬에서 따로 실행합니다._` : `_공개본에서는 보유 종목을 표시하지 않습니다._`) : tbl(holdChanged, '판단이 바뀐 보유 종목 없음') + (holdSame.length ? `\n\n판단 유지: ${holdSame.map(r => `${r.t} ${r.e.verdict}`).join(' · ')}` : '')}
 
 ## 2. 신규 진입 검토
 ${tbl(entry, '오늘 진입 검토 후보 없음')}

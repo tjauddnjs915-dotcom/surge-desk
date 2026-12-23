@@ -1,0 +1,232 @@
+{
+ "_note": "기존 db/ 기록의 출처 검증 근거. GitHub Actions 일일 실행 로그(공개)의 step 환경 표시에서 PORTFOLIO_JSON 값이 비어 있었는지(Secret 미등록이면 빈 값, 등록돼 있으면 ***로 표시)를 실행별로 기록. 개인 정보는 담지 않음.",
+ "collectedAt": "2026-12-23",
+ "method": "gh run view <id> --log 에서 \"PORTFOLIO_JSON:\" 줄과 상태 줄([정상] YYYY-MM-DD 등) 추출",
+ "repoFileCheck": "config/portfolio.json 은 커밋 f8c3080에서만 추적됐고 내용은 합성 데모 값(가상 티커), 0af69ec(2026-12-11 03:23 UTC)에서 제거·.gitignore. 그 뒤 실행의 체크아웃에는 이 파일이 없음.",
+ "runs": [
+  {
+   "run": 51004948771,
+   "createdAt": "2026-12-22T07:55:07Z",
+   "commit": "a6a41b4",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-21"
+  },
+  {
+   "run": 50995895920,
+   "createdAt": "2026-12-22T07:01:25Z",
+   "commit": "e408397",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-21"
+  },
+  {
+   "run": 50989485786,
+   "createdAt": "2026-12-22T06:21:42Z",
+   "commit": "e0aca63",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-21"
+  },
+  {
+   "run": 50986741447,
+   "createdAt": "2026-12-22T06:04:32Z",
+   "commit": "1f316e4",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-21"
+  },
+  {
+   "run": 50984135815,
+   "createdAt": "2026-12-22T05:47:24Z",
+   "commit": "1f316e4",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-21"
+  },
+  {
+   "run": 50926784790,
+   "createdAt": "2026-12-21T23:36:41Z",
+   "commit": "4cb99c9",
+   "portfolioEnv": "empty",
+   "status": "데이터 갱신 지연",
+   "tradingDay": "2026-12-18"
+  },
+  {
+   "run": 50451203869,
+   "createdAt": "2026-12-19T05:52:48Z",
+   "commit": "53343ab",
+   "portfolioEnv": "empty",
+   "status": "휴장",
+   "tradingDay": "2026-12-18"
+  },
+  {
+   "run": 50236131835,
+   "createdAt": "2026-12-18T05:57:22Z",
+   "commit": "f617125",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-17"
+  },
+  {
+   "run": 49987914107,
+   "createdAt": "2026-12-17T05:58:00Z",
+   "commit": "2e46786",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-16"
+  },
+  {
+   "run": 49739934640,
+   "createdAt": "2026-12-16T07:01:23Z",
+   "commit": "39f005b",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-15"
+  },
+  {
+   "run": 49737581435,
+   "createdAt": "2026-12-16T06:45:05Z",
+   "commit": "f14c4b6",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-15"
+  },
+  {
+   "run": 49730611979,
+   "createdAt": "2026-12-16T05:57:09Z",
+   "commit": "098a485",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-15"
+  },
+  {
+   "run": 49728270548,
+   "createdAt": "2026-12-16T05:39:50Z",
+   "commit": "e395503",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-15"
+  },
+  {
+   "run": 49686116647,
+   "createdAt": "2026-12-16T00:43:42Z",
+   "commit": "965c043",
+   "portfolioEnv": "empty",
+   "status": "데이터 갱신 지연",
+   "tradingDay": "2026-12-14"
+  },
+  {
+   "run": 49484266268,
+   "createdAt": "2026-12-15T07:01:29Z",
+   "commit": "c7c0abd",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-14"
+  },
+  {
+   "run": 49476642217,
+   "createdAt": "2026-12-15T06:07:56Z",
+   "commit": "015083d",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-14"
+  },
+  {
+   "run": 49182896628,
+   "createdAt": "2026-12-14T00:07:31Z",
+   "commit": "d573591",
+   "portfolioEnv": "empty",
+   "status": "휴장",
+   "tradingDay": "2026-12-11"
+  },
+  {
+   "run": 48906782507,
+   "createdAt": "2026-12-12T00:34:46Z",
+   "commit": "174c93f",
+   "portfolioEnv": "empty",
+   "status": "수집 실패",
+   "tradingDay": "2026-12-10"
+  },
+  {
+   "run": 48720221673,
+   "createdAt": "2026-12-11T05:22:46Z",
+   "commit": "5ce9993",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-10"
+  },
+  {
+   "run": 48717976074,
+   "createdAt": "2026-12-11T05:04:57Z",
+   "commit": "32a27a1",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-10"
+  },
+  {
+   "run": 48715450487,
+   "createdAt": "2026-12-11T04:44:12Z",
+   "commit": "5b70ff7",
+   "portfolioEnv": "empty",
+   "status": "정상",
+   "tradingDay": "2026-12-10"
+  },
+  {
+   "run": 48709873457,
+   "createdAt": "2026-12-11T03:59:35Z",
+   "commit": "7910e22",
+   "portfolioEnv": "empty",
+   "status": null,
+   "tradingDay": null
+  },
+  {
+   "run": 48701739600,
+   "createdAt": "2026-12-11T02:54:12Z",
+   "commit": "6b286e7",
+   "portfolioEnv": "line-absent",
+   "status": null,
+   "tradingDay": null
+  },
+  {
+   "run": 48701153200,
+   "createdAt": "2026-12-11T02:49:41Z",
+   "commit": "49f37c8",
+   "portfolioEnv": "line-absent",
+   "status": null,
+   "tradingDay": null
+  },
+  {
+   "run": 48701048693,
+   "createdAt": "2026-12-11T02:48:50Z",
+   "commit": "dbd6363",
+   "portfolioEnv": "line-absent",
+   "status": null,
+   "tradingDay": null
+  },
+  {
+   "run": 48700970884,
+   "createdAt": "2026-12-11T02:48:13Z",
+   "commit": "926093e",
+   "portfolioEnv": "line-absent",
+   "status": null,
+   "tradingDay": null
+  },
+  {
+   "run": 48700942457,
+   "createdAt": "2026-12-11T02:47:59Z",
+   "commit": "4e0fba1",
+   "portfolioEnv": "line-absent",
+   "status": null,
+   "tradingDay": null
+  },
+  {
+   "run": 48700579968,
+   "createdAt": "2026-12-11T02:45:11Z",
+   "commit": "4789ecf",
+   "portfolioEnv": "line-absent",
+   "status": null,
+   "tradingDay": null
+  }
+ ]
+}

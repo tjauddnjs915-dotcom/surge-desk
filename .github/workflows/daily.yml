@@ -6,6 +6,11 @@ on:
   schedule:
     - cron: '20 5 * * 2-6'
   workflow_dispatch:
+    inputs:
+      seed_market_cache:
+        description: '1회용: 예전 캐시에서 시장 전체 공용 파일(일봉·종목 목록·시총·ETF·SEC 티커표)만 가져오기. 판정 저장본·업종 조회·소셜·분봉은 가져오지 않음'
+        default: 'false'
+# 공개 저장소: 이 실행은 공개 전용(--public). 보유·관심 종목 Secret을 주입하지 않으며, 개인 분석은 로컬에서(docs/PRIVACY.md).
 permissions:
   contents: write   # reports/ 커밋용 (공개본만)
 concurrency:
@@ -20,32 +25,59 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - uses: actions/cache/restore@v4
+      # (수동 선택 시에만) 예전 캐시 → 시장 공용 파일만 골라 옮김. 'surge-4'·'surge-5'는 예전 일일 실행 키(surge-<실행번호>)만 맞고 surge-pub-v1-* 는 맞지 않음
+      - name: 예전 캐시 복원(시장 공용 파일 선별용, 수동 선택 시만)
+        if: github.event.inputs.seed_market_cache == 'true'
+        uses: actions/cache/restore@v4
         with:
           path: .cache
-          key: surge-${{ github.run_id }}
-          restore-keys: surge-
-      - name: 수집·판정
-        run: node pipeline/run.js --adapter live --out out/today
+          key: surge-legacy-seed-${{ github.run_id }}
+          restore-keys: |
+            surge-5
+            surge-4
+      - name: 예전 캐시 격리
+        if: github.event.inputs.seed_market_cache == 'true'
+        run: '[ -d .cache ] && mv .cache .legacy-cache || true'
+      - name: 공개 전용 캐시 복원
+        uses: actions/cache/restore@v4
+        with:
+          path: .cache
+          key: surge-pub-v1-${{ github.run_id }}
+          restore-keys: surge-pub-v1-
+      - name: 시장 공용 파일만 보충 후 예전 캐시 폐기(러너 안에서만)
+        if: github.event.inputs.seed_market_cache == 'true'
+        run: |
+          [ -d .legacy-cache ] || { echo "예전 캐시 없음"; exit 0; }
+          mkdir -p .cache
+          for p in grouped universe.json caps/nasdaq.json etf.json sec-tickers.json; do
+            [ -e ".legacy-cache/$p" ] && [ ! -e ".cache/$p" ] && mkdir -p ".cache/$(dirname "$p")" && cp -r ".legacy-cache/$p" ".cache/$p" && echo "보충: $p"
+          done
+          rm -rf .legacy-cache
+      - name: 수집·판정(공개 전용)
+        run: node pipeline/run.js --adapter live --public --out out/today
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-          PORTFOLIO_JSON: ${{ secrets.PORTFOLIO_JSON }}   # 선택: 실제 보유·관심 종목(공개 안 됨)
           POLYGON_RATE_PER_MIN: '5'
-      - name: 매수 검토 누적 기록·추적·보고 자료
-        if: always()
-        run: node pipeline/picks.js --snap out/today/data.json --db db --perf reports/performance.md --report reports/report.md
-        env:
-          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
-      - uses: actions/cache/save@v4
-        if: always()
-        with:
-          path: .cache
-          key: surge-${{ github.run_id }}
-      - name: reports/latest.md 갱신·커밋
+      - name: 매수 검토 누적 기록·추적·보고 자료(공개 DB)
         if: always()
         run: |
-          [ -f out/today/briefing.md ] || exit 0
+          if [ -f out/today/data.json ]; then node pipeline/picks.js --snap out/today/data.json --db db/public --perf reports/performance.md --report reports/report.md; else echo "스냅샷 없음 — DB 갱신 생략"; fi
+        env:
+          POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
+      - name: 공개 산출물 개인정보 점검
+        id: privacy
+        if: always()
+        run: node pipeline/privacy-check.js out/today/data.json out/today/briefing-public.md out/today/briefing-public.html reports/latest.md reports/report.md reports/report.json reports/performance.md db/public .cache/public
+      - uses: actions/cache/save@v4
+        if: always() && steps.privacy.outcome == 'success'
+        with:
+          path: .cache
+          key: surge-pub-v1-${{ github.run_id }}
+      - name: reports/latest.md 갱신·커밋(승인된 공개 산출물만)
+        if: always() && steps.privacy.outcome == 'success'
+        run: |
+          [ -f out/today/briefing-public.md ] || exit 0
           mkdir -p reports
           cp out/today/briefing-public.md reports/latest.md   # 공개 저장소: 보유 종목 제외본만
           read code day < out/today/status.txt
@@ -53,13 +85,15 @@ jobs:
           if [ "$code" = ok ] || [ "$code" = zero ]; then cp out/today/briefing-public.md "reports/$day.md"; fi
           git config user.name "surge-desk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports db
+          node pipeline/privacy-check.js reports/latest.md "reports/$day.md" || exit 1
+          # 명시 목록만 커밋(폴더 통째로 추가하지 않음)
+          for f in reports/latest.md "reports/$day.md" reports/report.md reports/report.json reports/performance.md db/public/detections.jsonl db/public/changes.jsonl db/public/state.json db/public/tracking.json db/public/splits.json db/public/open-tickers.json; do [ -f "$f" ] && git add -- "$f"; done
           git diff --cached --quiet && exit 0
           git commit -m "브리핑 갱신: $day ($code)"
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done
       # 공개 저장소의 실행 산출물은 누구나 받을 수 있으므로 보유 종목이 없는 공개본만 올린다
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && steps.privacy.outcome == 'success'
         with:
           name: briefing-public
           path: |

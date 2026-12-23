@@ -29,10 +29,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .cache
-          key: surge-live-${{ github.run_id }}
-          restore-keys: surge-
+          key: surge-pub-v1-live-${{ github.run_id }}
+          restore-keys: surge-pub-v1-   # 공개 전용 캐시만(예전 surge-<번호> 캐시는 자동 복원 안 함)
       - name: 장중 감시
-        run: node pipeline/live-intraday.js --live --until ${{ github.event.inputs.until || '16:00' }} --out out/live --db db
+        run: node pipeline/live-intraday.js --live --until ${{ github.event.inputs.until || '16:00' }} --out out/live --db db/public
         env:
           POLYGON_API_KEY: ${{ secrets.POLYGON_API_KEY }}
           MASSIVE_DELAYED: ${{ github.event.inputs.delayed || '0' }}
@@ -44,7 +44,8 @@ jobs:
           [ -f out/live/status.md ] && cp out/live/status.md reports/live-status.md || exit 0
           git config user.name "surge-desk-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add reports/live-status.md db
+          node pipeline/privacy-check.js reports/live-status.md db/public || exit 1
+          for f in reports/live-status.md db/public/intraday-detections.jsonl db/public/intraday-changes.jsonl; do [ -f "$f" ] && git add -- "$f"; done
           git diff --cached --quiet && exit 0
           git commit -m "장중 감지 현황 갱신"
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break; sleep 5; done

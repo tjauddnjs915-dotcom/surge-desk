@@ -4,12 +4,14 @@ const cal = require('../engine/calendar');
 const { computeAt } = require('../engine/features');
 const Decide = require('../engine/decide');
 const L = require('./lib');
+const VIS = require('../engine/visibility');
 
 function etNow(iso) { const t = new Date(iso); const off = cal.etOffsetHours(new Date(t.getTime() - 5 * 3600e3).toISOString().slice(0, 10)); const e = new Date(t.getTime() + off * 3600e3); return { date: e.toISOString().slice(0, 10), hm: e.toISOString().slice(11, 16), off }; }
 
 function slimF(f) { const o = { ...f }; return o; }
 
-function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
+function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay, publicMode = false, dbDir }) {
+  if (publicMode) { if (!VIS.isEmptyPortfolio(portfolio)) throw new Error('공개 모드인데 포트폴리오가 비어 있지 않음 — 중단'); portfolio = VIS.emptyPortfolio(); }
   const now = etNow(nowIso);
   const status = { now: `${now.date} ${now.hm} ET`, session: cal.sessionOf(now.hm) };
   const isTD = cal.isTradingDay(now.date);
@@ -24,7 +26,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
   const held = Object.fromEntries((portfolio.holdings || []).map(h => [h.ticker, h]));
   const watch = new Set(portfolio.watchlist || []);
   const big = Object.keys(data.tickers).length > 400;
-  let track = new Set(); try { track = new Set(JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'db', 'open-tickers.json')))); } catch { } // 매수 검토 추적 중인 종목은 판정 변경을 기록하도록 항상 계산
+  let track = new Set(); try { track = new Set(JSON.parse(require('fs').readFileSync(dbDir ? require('path').join(dbDir, 'open-tickers.json') : require('path').join(__dirname, '..', 'db', 'public', 'open-tickers.json')))); } catch { } // 매수 검토 추적 중인 종목은 판정 변경을 기록하도록 항상 계산
   const feats = L.allFeatures(data, ctx, cfg, { light: true });
   const db = L.eventDB(data, feats, cfg, evalDay);
   const rows = [];
@@ -44,7 +46,7 @@ function build({ data, cfg, portfolio, day, nowIso, fetchError, dataDay }) {
   return {
     generatedAt: status.now, tradingDay: evalDay, prevTradingDay: prevDay, status,
     meta: { ...data.meta, indexName: data.indexName, sectorEtf: data.sectorEtf, universeN: Object.keys(data.tickers).length, eventsInAnalogDB: db.length, rowsNote: big ? '대형 유니버스: 후보군(거래량 1.2배 또는 ±4%, 매집 흔적 3점 이상)과 보유·관심 종목만 저장 — 브라우저 재계산도 이 범위 안' : null, limits: data.meta.limits || null, dataAsOf: `${evalDay} 16:00 ET 정규장 종가`, sessions: '프리마켓 04:00–09:30 · 정규장 09:30–16:00 · 시간외 16:00–20:00 (ET)' },
-    config: cfg, portfolio, rows
+    visibility: publicMode ? VIS.PUBLIC : VIS.PRIVATE, config: cfg, portfolio, rows
   };
 }
 

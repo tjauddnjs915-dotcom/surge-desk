@@ -1,10 +1,11 @@
-# 종목 추세 점검(일회성): Actions 탭 → surge-desk-trend → 티커 입력(쉼표 구분). 결과는 실행 기록(로그)에만 남고 저장소에 커밋하지 않음.
+# 종목 추세 점검(일회성). 공개 저장소에서는 입력 티커와 결과가 실행 기록(로그)에 공개되므로 실행하지 않는다(비공개 저장소에서만 동작).
+# 개인 관심 종목 점검은 로컬에서: node pipeline/trend.js --tickers <티커>
 name: surge-desk-trend
 on:
   workflow_dispatch:
     inputs:
       tickers:
-        description: '티커 (쉼표 구분, 예: DNA,MRAM)'
+        description: '티커 (쉼표 구분, 예: AAPL,MSFT)'
         required: true
 permissions:
   contents: read
@@ -13,6 +14,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   trend:
+    if: github.event.repository.private   # 공개 저장소에서는 건너뜀(입력 티커가 로그에 공개됨)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

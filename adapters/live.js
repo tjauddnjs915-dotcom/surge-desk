@@ -8,6 +8,7 @@ const NEWS = require('./news');
 const SOCIAL = require('./social');
 const cal = require('../engine/calendar');
 const POLY = 'https://api.polygon.io', SEC = 'https://data.sec.gov', SECW = 'https://www.sec.gov';
+const VIS = require('../engine/visibility');
 const CACHE = process.env.SURGE_CACHE || path.join(__dirname, '..', '.cache');
 const SECTOR_ETF = { '기술': 'XLK', '헬스케어': 'XLV', '에너지': 'XLE', '산업재': 'XLI', '금융': 'XLF', '경기소비재': 'XLY', '필수소비재': 'XLP', '유틸리티': 'XLU', '소재': 'XLB', '부동산': 'XLRE', '통신': 'XLC' };
 const HISTORY_DAYS = 280;
@@ -200,7 +201,9 @@ async function nasdaqCaps() {
   throw new Error(`Nasdaq 스크리너 실패: ${errs.join('; ').slice(0, 200)}`);
 }
 
-async function collect({ end, cfg, portfolio }) {
+async function collect({ end, cfg, portfolio, publicMode = false }) {
+  // 공개 모드: 개인 종목을 우선 조회·포함하지 않는다(수집 단계부터 차단)
+  if (publicMode && !VIS.isEmptyPortfolio(portfolio)) throw new Error('공개 모드 수집에 포트폴리오가 전달됨 — 중단');
   const days = cal.tradingDaysBack(end, HISTORY_DAYS);
   const U = await universe(); const byT = new Map(U.map(u => [u.ticker, u]));
   const bars = {}; let fetched = 0;
@@ -212,7 +215,7 @@ async function collect({ end, cfg, portfolio }) {
     if (!cached && fetched % 20 === 0) log(`일봉 ${fetched}일 수집 (${d})`);
   }
   const ciks = await cikMap(); const sec_ = await sectors(U.filter(u => bars[u.ticker]), ciks);
-  const must = new Set([...(portfolio.holdings || []).map(h => h.ticker), ...(portfolio.watchlist || [])]);
+  const must = VIS.priorityTickers(portfolio, { publicMode });
   let newsBy = {}, newsDown = null;
   try { newsBy = await newsCatalysts(end); } catch (e) { newsDown = e.message.slice(0, 160); log(`뉴스 수집 실패: ${newsDown}`); }
   let social = {}, socialErr = null;

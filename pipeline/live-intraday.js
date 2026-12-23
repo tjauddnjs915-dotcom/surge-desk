@@ -12,7 +12,7 @@ const IX = require('../engine/intraday');
 const root = path.join(__dirname, '..');
 const CACHE = process.env.SURGE_CACHE || path.join(root, '.cache');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? (process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : true) : d; };
-const OUT = path.resolve(root, arg('out', 'out/live')), DB = path.resolve(root, arg('db', 'db'));
+const OUT = path.resolve(root, arg('out', 'out/live')), DB = path.resolve(root, arg('db', 'db/public'));
 const CFG = JSON.parse(fs.readFileSync(path.join(root, 'config', 'intraday.json'))); const ENGINE_CFG = { ...CFG }; delete ENGINE_CFG._note; delete ENGINE_CFG.screen; delete ENGINE_CFG.freshness;
 const log = (...a) => console.error('[live]', ...a);
 const sleep = ms => new Promise(r => setTimeout(r, ms));

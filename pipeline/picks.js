@@ -1,10 +1,12 @@
 // 매수 검토(진입 검토) 종목 누적 데이터베이스 + 추적 + 성과 페이지 + AI 보고용 요약
-// 사용법: node pipeline/picks.js --snap out/today/data.json [--db db] [--perf reports/performance.md] [--report reports/report.md]
-//  - db/detections.jsonl : 최초 감지 기록(추가만, 수정·삭제 안 함)
-//  - db/changes.jsonl    : 판정 변경 이력(추가만)
-//  - db/state.json       : 사건별 마지막 판정·마지막 진입 검토일(다음 실행의 비교 기준)
-//  - db/tracking.json    : 감지 뒤 가격 추적(매 실행 다시 계산 — 원본 기록은 바꾸지 않음)
-//  - db/splits.json      : 주식분할·병합 기록(비교 가격 조정용)
+// 사용법(공개, 기본): node pipeline/picks.js --snap out/today/data.json [--db db/public] [--perf reports/performance.md] [--report reports/report.md]
+// 사용법(개인, 로컬 전용): node pipeline/picks.js --private --snap out/private/data.json  → db/private, out/private/*.md
+//  공개 모드는 입력 스냅샷이 공개용 표시(visibility=public)와 빈 포트폴리오를 갖췄는지 먼저 검증하고, 위반이면 아무것도 저장·발행하지 않고 끝낸다.
+//  - db/public/detections.jsonl : 최초 감지 기록(추가만, 수정·삭제 안 함)
+//  - db/public/changes.jsonl    : 판정 변경 이력(추가만)
+//  - db/public/state.json       : 사건별 마지막 판정·마지막 진입 검토일(다음 실행의 비교 기준)
+//  - db/public/tracking.json    : 감지 뒤 가격 추적(매 실행 다시 계산 — 원본 기록은 바꾸지 않음)
+//  - db/public/splits.json      : 주식분할·병합 기록(비교 가격 조정용)
 'use strict';
 const fs = require('fs'), path = require('path');
 const cal = require('../engine/calendar');
@@ -12,7 +14,15 @@ const { meltRisk } = require('../engine/meltrisk');
 const root = path.join(__dirname, '..');
 const CACHE = process.env.SURGE_CACHE || path.join(root, '.cache');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
-const DB = path.resolve(root, arg('db', 'db')), SNAP = arg('snap'), PERF = path.resolve(root, arg('perf', 'reports/performance.md')), REPORT = path.resolve(root, arg('report', 'reports/report.md'));
+const VIS = require('../engine/visibility');
+const PRIVATE = process.argv.includes('--private');
+if (PRIVATE && process.env.GITHUB_ACTIONS === 'true' && process.env.SURGE_ALLOW_PRIVATE_CI !== '1') { console.error('[picks] 개인 모드는 GitHub Actions에서 실행하지 않음'); process.exit(2); }
+const DB = path.resolve(root, arg('db', PRIVATE ? 'db/private' : 'db/public')), SNAP = arg('snap'), PERF = path.resolve(root, arg('perf', PRIVATE ? 'out/private/performance.md' : 'reports/performance.md')), REPORT = path.resolve(root, arg('report', PRIVATE ? 'out/private/report.md' : 'reports/report.md'));
+const HIST = path.join(CACHE, PRIVATE ? 'private' : 'public', 'history'); // 예전 .cache/history 는 출처 미검증이라 소급에 쓰지 않음
+// 공개 입력 검증: 저장·발행 전에 끝낸다(위반 내용에 종목명은 넣지 않음)
+let SNAP0 = null, SNAP_ERR = null;
+try { SNAP0 = SNAP ? JSON.parse(fs.readFileSync(SNAP)) : null; } catch (e) { SNAP_ERR = e.message; }
+if (!PRIVATE && SNAP0) { const v = VIS.publicViolations(SNAP0); if (v.length) { console.error(`[picks] 공개 스냅샷 검증 실패 — DB 저장·보고 발행 중단: ${v.join('; ')}`); process.exit(3); } }
 const ENGINE_VER = 'decide@' + require('crypto').createHash('sha1').update(fs.readFileSync(path.join(root, 'engine/decide.js'))).update(fs.readFileSync(path.join(root, 'config/default.json'))).digest('hex').slice(0, 8); // 판단 엔진·설정이 바뀌면 버전이 바뀜
 const DB_VERSION = 'picks-1.0.0', EPISODE_GAP = 10, TRACK_DAYS = 60, HZ = [1, 3, 5, 10, 20, 60];
 const log = (...a) => console.error('[picks]', ...a);
@@ -20,7 +30,7 @@ const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
 const med = a => { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const pct = x => x == null ? '—' : `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%`, px = x => x == null ? '—' : `$${x < 1 ? x.toFixed(4) : x.toFixed(2)}`, r4 = x => x == null ? null : Math.round(x * 1e4) / 1e4;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-fs.mkdirSync(DB, { recursive: true });
+fs.mkdirSync(DB, { recursive: true }); fs.mkdirSync(path.dirname(PERF), { recursive: true }); fs.mkdirSync(path.dirname(REPORT), { recursive: true });
 const rdL = f => { try { return fs.readFileSync(path.join(DB, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 const rdJ = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DB, f))); } catch { return d; } };
 const addL = (f, o) => fs.appendFileSync(path.join(DB, f), JSON.stringify(o) + '\n');
@@ -51,7 +61,7 @@ function ingest(snap, { backfill = false } = {}) {
       melt: m ? { level: m.level, flags: m.flags } : null, dilution: f.dilution || [],
       news: (f.catalysts || []).map(x => ({ ts: x.ts, title: x.title, label: x.label, polarity: x.polarity, rumor: !!x.rumor })),
       engine: { decide: ENGINE_VER, db: DB_VERSION, thresholds: { entry: snap.config.entry, decision: snap.config.decision, detect: snap.config.detect } },
-      source: backfill ? '저장된 당시 스냅샷에서 소급 기록' : '당일 실행', dataStatus: snap.status.code,
+      source: backfill ? '저장된 당시 스냅샷에서 소급 기록' : '당일 실행', dataStatus: snap.status.code, visibility: snap.visibility || null,
     };
     detections.push(rec); addL('detections.jsonl', rec); added++;
     state.ep[rec.id] = { T: r.t, label: '매수 검토', lastEntryDay: day, invalidated: false, first: f.close, date: day };
@@ -182,10 +192,11 @@ function report(snap, trk, newIds, S, jobErrors) {
 
 (async () => {
   const jobErrors = []; let snap = null;
-  try { snap = SNAP ? JSON.parse(fs.readFileSync(SNAP)) : null; } catch (e) { jobErrors.push(`스냅샷 읽기 실패: ${e.message}`); }
+  snap = SNAP0; if (SNAP_ERR) jobErrors.push(`스냅샷 읽기 실패: ${SNAP_ERR}`);
   // 처음 실행: 저장된 과거 스냅샷으로 소급 기록
-  const hist = path.join(CACHE, 'history'); let back = 0;
-  if (!detections.length && !state.lastDay && fs.existsSync(hist)) for (const f of fs.readdirSync(hist).filter(f => f.endsWith('.json')).sort()) { if (snap && f.startsWith(snap.tradingDay)) continue; try { back += ingest(JSON.parse(fs.readFileSync(path.join(hist, f))), { backfill: true }); } catch (e) { jobErrors.push(`소급 ${f}: ${e.message.slice(0, 80)}`); } }
+  const hist = HIST; let back = 0, skipped = 0;
+  if (!detections.length && !state.lastDay && fs.existsSync(hist)) for (const f of fs.readdirSync(hist).filter(f => f.endsWith('.json')).sort()) { if (snap && f.startsWith(snap.tradingDay)) continue; try { const h = JSON.parse(fs.readFileSync(path.join(hist, f))); if (!PRIVATE && VIS.publicViolations(h).length) { skipped++; continue; } back += ingest(h, { backfill: true }); } catch { } }
+  if (skipped) log(`공개 검증을 통과하지 못한 저장본 ${skipped}개는 소급하지 않음`);
   const before = new Set(detections.map(d => d.id));
   if (snap) ingest(snap);
   const newIds = detections.filter(d => !before.has(d.id)).map(d => d.id);

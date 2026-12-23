@@ -29,7 +29,7 @@ web/      대시보드(index.html + decide.js + data/*.json + briefing/*.html)
 - 장중 급등 초입 감지 엔진 `engine/intraday.js`(4단계·점수 4종), 설정 `config/intraday.json` — 백테스트와 실시간 실행기가 같은 엔진·설정 사용.
 - 감지 백테스트 `pipeline/detect-backtest.js` → `reports/detect-backtest.md` (워크플로 `surge-desk-detect`).
 - 실시간 실행기 `pipeline/live-intraday.js`(재생 모드 포함) → `reports/live-status.md`. **현재 무료 요금제는 당일 데이터를 주지 않아 장중 운영 불가** — 요금제별 범위와 구조는 `docs/INTRADAY.md`.
-- 매수 검토 누적 DB `db/`(추가만), 추적·성과 `reports/performance.md`, AI 보고 자료 `reports/report.md` (`pipeline/picks.js`, 일일 실행에 포함).
+- 매수 검토 누적 DB `db/public/`(추가만, 공개 전용), 추적·성과 `reports/performance.md`, AI 보고 자료 `reports/report.md` (`pipeline/picks.js`, 일일 실행에 포함).
 
 ## 한계
 - 데모 화면·`out/validation.json`은 합성 데이터다. 실데이터 검증은 `reports/validation.md`.
@@ -39,6 +39,8 @@ web/      대시보드(index.html + decide.js + data/*.json + briefing/*.html)
 - 수집 실패 시 직전 성공일 결과는 out/history/<날짜>.json 저장본을 써야 한다(데모는 같은 합성 데이터로 재현).
 
 ## 공개 범위
-- 저장소는 공개. reports/latest.md 는 보유·관심 종목을 뺀 공개본이며 Muse가 로그인 없이 읽는다:
+- 저장소는 공개. 공개 Actions(일일 실행)는 `--public` 모드로만 돌고 보유·관심 종목을 받지 않는다 — 판정·브리핑·추적 DB는 시장 데이터만으로 만든다. 자세한 구조는 `docs/PRIVACY.md`.
+- reports/latest.md 는 Muse가 로그인 없이 읽는다:
   https://raw.githubusercontent.com/tjauddnjs915-dotcom/surge-desk/main/reports/latest.md
-- 실행 기록과 산출물에도 보유 종목을 남기지 않는다. API 키는 Secrets에만 있다.
+- 개인 포트폴리오 판단은 로컬에서 `node pipeline/run.js --adapter live --private` (결과는 out/private, db/private — 커밋 안 됨).
+- 커밋은 승인된 공개 산출물 목록만, 발행 전 `pipeline/privacy-check.js` 통과가 조건. API 키는 Secrets에만 있다.

@@ -1,5 +1,5 @@
 // 종목 추세 점검(일회성): 1년 일봉 + 최근 뉴스 + 발행주식수 변화로 추세·위험 요약. 결과는 표준출력(파일로 커밋하지 않음).
-// 사용법: node pipeline/trend.js --tickers ORBS,STUB,DNA
+// 사용법: node pipeline/trend.js --tickers AAPL,MSFT   (개인 관심 종목은 로컬에서만 실행 — 공개 Actions 로그에 남지 않게)
 'use strict';
 const cal = require('../engine/calendar');
 const NEWS = require('../adapters/news');

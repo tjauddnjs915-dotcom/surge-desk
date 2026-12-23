@@ -22,8 +22,8 @@ jobs:
       - uses: actions/cache/restore@v4
         with:
           path: .cache
-          key: surge-daytrade-${{ github.run_id }}
-          restore-keys: surge-
+          key: surge-pub-v1-daytrade-${{ github.run_id }}
+          restore-keys: surge-pub-v1-   # 공개 전용 캐시만(예전 surge-<번호> 캐시는 자동 복원 안 함)
       - name: 소형주 단타 연구(실데이터 캐시)
         run: node pipeline/daytrade.js --out reports/daytrade.json --md reports/daytrade.md
         env:
