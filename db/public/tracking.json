@@ -42,7 +42,7 @@
   "date": "2026-12-21",
   "ref": 16.35,
   "splitAdj": [],
-  "n": 1,
+  "n": 2,
   "d1": {
    "date": "2026-12-22",
    "close": 16.68,
@@ -54,14 +54,14 @@
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-22",
-   "close": 16.68,
-   "ret": 0.0202
+   "date": "2026-12-23",
+   "close": 17.5,
+   "ret": 0.0703
   },
-  "mfe": 0.0202,
+  "mfe": 0.1009,
   "mae": -0.0514,
-  "daysToMax": 1,
-  "maxDrawdown": -0.0701,
+  "daysToMax": 2,
+  "maxDrawdown": -0.0833,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
@@ -79,7 +79,7 @@
   "date": "2026-12-21",
   "ref": 2.98,
   "splitAdj": [],
-  "n": 1,
+  "n": 2,
   "d1": {
    "date": "2026-12-22",
    "close": 2.705,
@@ -91,14 +91,14 @@
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-22",
-   "close": 2.705,
-   "ret": -0.0923
+   "date": "2026-12-23",
+   "close": 2.75,
+   "ret": -0.0772
   },
   "mfe": 0.0654,
-  "mae": -0.1527,
+  "mae": -0.1678,
   "daysToMax": 1,
-  "maxDrawdown": -0.2047,
+  "maxDrawdown": -0.2189,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
@@ -116,7 +116,7 @@
   "date": "2026-12-21",
   "ref": 3.08,
   "splitAdj": [],
-  "n": 1,
+  "n": 2,
   "d1": {
    "date": "2026-12-22",
    "close": 3.04,
@@ -128,14 +128,14 @@
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-22",
-   "close": 3.04,
-   "ret": -0.013
+   "date": "2026-12-23",
+   "close": 2.78,
+   "ret": -0.0974
   },
   "mfe": 0.0649,
-  "mae": -0.039,
+  "mae": -0.1039,
   "daysToMax": 1,
-  "maxDrawdown": -0.0976,
+  "maxDrawdown": -0.1585,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
@@ -153,14 +153,35 @@
   "date": "2026-12-22",
   "ref": 2.97,
   "splitAdj": [],
-  "n": 0,
-  "d1": null,
+  "n": 1,
+  "d1": {
+   "date": "2026-12-23",
+   "close": 2.7,
+   "ret": -0.0909
+  },
   "d3": null,
   "d5": null,
   "d10": null,
   "d20": null,
   "d60": null,
-  "last": null,
-  "status": "대기(다음 거래일 전)"
+  "last": {
+   "date": "2026-12-23",
+   "close": 2.7,
+   "ret": -0.0909
+  },
+  "mfe": 0.0539,
+  "mae": -0.1212,
+  "daysToMax": 1,
+  "maxDrawdown": -0.1661,
+  "status": "추적 중",
+  "intraday": {
+   "basis": "D+1 정규장 시가부터",
+   "open": 0.0168,
+   "m5": -0.0067,
+   "m15": 0.0017,
+   "m30": 0.032,
+   "m60": -0.0286,
+   "close": -0.0926
+  }
  }
 }
