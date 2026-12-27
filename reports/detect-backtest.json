@@ -1,6 +1,6 @@
 {
  "status": "ok",
- "generatedAt": "2026-12-22T11:16:41.163Z",
+ "generatedAt": "2026-12-27T03:00:22.033Z",
  "version": "intraday-1.0.0",
  "config": {
   "method": "cumrvol",
@@ -40,7 +40,7 @@
   "surge": 500,
   "control": 500,
   "small": 169,
-  "fetched": 961,
+  "fetched": 0,
   "skipped": 0
  },
  "periods": {
