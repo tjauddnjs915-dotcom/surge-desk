@@ -25,7 +25,7 @@
   "mae": -0.1235,
   "daysToMax": 2,
   "maxDrawdown": -0.1777,
-  "status": "추적 중",
+  "status": "수집 불가(상장폐지·거래정지·티커 변경 의심)",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
    "open": -0.0679,
@@ -42,26 +42,34 @@
   "date": "2026-12-21",
   "ref": 16.35,
   "splitAdj": [],
-  "n": 2,
+  "n": 7,
   "d1": {
    "date": "2026-12-22",
    "close": 16.68,
    "ret": 0.0202
   },
-  "d3": null,
-  "d5": null,
+  "d3": {
+   "date": "2026-12-24",
+   "close": 19.18,
+   "ret": 0.1731
+  },
+  "d5": {
+   "date": "2026-12-29",
+   "close": 19.1,
+   "ret": 0.1682
+  },
   "d10": null,
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-23",
-   "close": 17.5,
-   "ret": 0.0703
+   "date": "2026-12-31",
+   "close": 17.14,
+   "ret": 0.0483
   },
-  "mfe": 0.1009,
+  "mfe": 0.2161,
   "mae": -0.0514,
-  "daysToMax": 2,
-  "maxDrawdown": -0.0833,
+  "daysToMax": 3,
+  "maxDrawdown": -0.1802,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
@@ -79,26 +87,34 @@
   "date": "2026-12-21",
   "ref": 2.98,
   "splitAdj": [],
-  "n": 2,
+  "n": 7,
   "d1": {
    "date": "2026-12-22",
    "close": 2.705,
    "ret": -0.0923
   },
-  "d3": null,
-  "d5": null,
+  "d3": {
+   "date": "2026-12-24",
+   "close": 2.7,
+   "ret": -0.094
+  },
+  "d5": {
+   "date": "2026-12-29",
+   "close": 2.43,
+   "ret": -0.1846
+  },
   "d10": null,
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-23",
-   "close": 2.75,
-   "ret": -0.0772
+   "date": "2026-12-31",
+   "close": 2.32,
+   "ret": -0.2215
   },
   "mfe": 0.0654,
-  "mae": -0.1678,
+  "mae": -0.2299,
   "daysToMax": 1,
-  "maxDrawdown": -0.2189,
+  "maxDrawdown": -0.2772,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
@@ -116,26 +132,34 @@
   "date": "2026-12-21",
   "ref": 3.08,
   "splitAdj": [],
-  "n": 2,
+  "n": 7,
   "d1": {
    "date": "2026-12-22",
    "close": 3.04,
    "ret": -0.013
   },
-  "d3": null,
-  "d5": null,
+  "d3": {
+   "date": "2026-12-24",
+   "close": 2.71,
+   "ret": -0.1201
+  },
+  "d5": {
+   "date": "2026-12-29",
+   "close": 2.64,
+   "ret": -0.1429
+  },
   "d10": null,
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-23",
-   "close": 2.78,
-   "ret": -0.0974
+   "date": "2026-12-31",
+   "close": 2.56,
+   "ret": -0.1688
   },
   "mfe": 0.0649,
-  "mae": -0.1039,
+  "mae": -0.2045,
   "daysToMax": 1,
-  "maxDrawdown": -0.1585,
+  "maxDrawdown": -0.253,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
@@ -153,26 +177,34 @@
   "date": "2026-12-22",
   "ref": 2.97,
   "splitAdj": [],
-  "n": 1,
+  "n": 6,
   "d1": {
    "date": "2026-12-23",
    "close": 2.7,
    "ret": -0.0909
   },
-  "d3": null,
-  "d5": null,
+  "d3": {
+   "date": "2026-12-28",
+   "close": 3.12,
+   "ret": 0.0505
+  },
+  "d5": {
+   "date": "2026-12-30",
+   "close": 2.8,
+   "ret": -0.0572
+  },
   "d10": null,
   "d20": null,
   "d60": null,
   "last": {
-   "date": "2026-12-23",
-   "close": 2.7,
-   "ret": -0.0909
+   "date": "2026-12-31",
+   "close": 2.85,
+   "ret": -0.0404
   },
-  "mfe": 0.0539,
-  "mae": -0.1212,
-  "daysToMax": 1,
-  "maxDrawdown": -0.1661,
+  "mfe": 0.1818,
+  "mae": -0.1616,
+  "daysToMax": 4,
+  "maxDrawdown": -0.2122,
   "status": "추적 중",
   "intraday": {
    "basis": "D+1 정규장 시가부터",
